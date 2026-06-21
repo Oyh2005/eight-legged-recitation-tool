@@ -9,8 +9,13 @@
 - 显示/隐藏答案
 - 长答案自动分页，避免一次性铺满页面
 - 搜索题目和答案
-- 标记“已会”“难题”
-- 隐藏已会、只看难题
+- 搜索结果高亮
+- 设置熟练度：陌生、模糊、基本会、熟练
+- 根据熟练度自动安排下次复习时间
+- 标记难题
+- 只看到期、隐藏熟练、只看难题
+- 页面角落显示快捷键提示
+- 移动端底部操作区优化
 - 浏览器本地保存背诵进度
 
 ## 快速开始
@@ -68,6 +73,8 @@ pdfs/
 }
 ```
 
+`data/extract-report.json` 是抽取质量报告，执行 `npm run extract` 后会生成。它会记录每章题目数量、答案长度、空答案、超长答案、疑似异常标题等信息。
+
 ## 新增章节
 
 把新的 PDF 放到 `pdfs/` 目录，比如：
@@ -89,6 +96,7 @@ npm run extract
 - 抽取题目和答案
 - 生成/更新 `data/manifest.json`
 - 生成/更新 `data/chapters/*.json`
+- 生成/更新 `data/extract-report.json`
 
 刷新网页后，新章节会自动出现在章节下拉框里，不需要修改 `index.html`。
 
@@ -215,11 +223,24 @@ npm run extract
 
 重新从 `pdfs/` 目录里的 PDF 生成章节题库。
 
+## 快捷键
+
+网页支持这些快捷键：
+
+```text
+空格：显示/隐藏答案
+← / →：上一题/下一题
+[ / ]：答案上一页/下一页
+```
+
+快捷键提示也会显示在页面右下角。移动端会隐藏这个提示，并把主要操作按钮固定在更容易点击的位置。
+
 ## 文件说明
 
 - `index.html`：背诵器页面和交互逻辑
 - `data/manifest.json`：章节清单
 - `data/chapters/`：按章节拆分的题库
+- `data/extract-report.json`：PDF 抽取质量报告
 - `pdfs/`：源 PDF 资料
 - `scripts/server.mjs`：本地静态服务器
 - `scripts/extract-pdfs.mjs`：PDF 抽取脚本
@@ -257,6 +278,7 @@ npm run extract
 8. 如果题目识别数量太少，就按段落进行兜底切分。
 9. 每个章节写入一个 JSON 文件。
 10. 更新 `data/manifest.json`，让网页知道有哪些章节。
+11. 生成 `data/extract-report.json`，方便检查抽取质量。
 
 ### 章节名和文件名
 
@@ -394,6 +416,38 @@ const rawCards = questionCards.length >= 8
   ]
 }
 ```
+
+质量报告文件 `data/extract-report.json` 会记录类似信息：
+
+```json
+{
+  "totalCards": 264,
+  "summary": {
+    "emptyAnswers": 0,
+    "veryLongAnswers": 2,
+    "suspiciousTitles": 0
+  },
+  "chapters": [
+    {
+      "id": "mysql",
+      "title": "MySQL",
+      "count": 76,
+      "bodyLength": {
+        "min": 80,
+        "max": 1800,
+        "average": 520
+      },
+      "issues": {
+        "emptyAnswers": [],
+        "veryLongAnswers": [],
+        "suspiciousTitles": []
+      }
+    }
+  ]
+}
+```
+
+如果 `veryLongAnswers` 很多，通常表示多个题目的答案可能被合并了。如果 `emptyAnswers` 不为空，说明有题目没有抽到答案。如果 `suspiciousTitles` 不为空，说明某些标题太短或太长，可能需要手动检查。
 
 ### 注意事项
 

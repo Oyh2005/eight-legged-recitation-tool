@@ -1,0 +1,258 @@
+{
+  "generatedAt": "2026-06-21T17:37:21.004Z",
+  "sourceDir": "data/chapters",
+  "totalCards": 264,
+  "chapters": [
+    {
+      "id": "os",
+      "title": "操作系统",
+      "source": "操作系统面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
+      "count": 21,
+      "bodyLength": {
+        "min": 402,
+        "max": 959,
+        "average": 535
+      },
+      "titleLength": {
+        "min": 9,
+        "max": 28
+      },
+      "issues": {
+        "emptyAnswers": [],
+        "veryLongAnswers": [],
+        "suspiciousTitles": []
+      },
+      "longestCards": [
+        {
+          "id": "操作系统-10",
+          "title": "操作系统在进行线程切换时需要进行哪些动作？",
+          "bodyLength": 959
+        },
+        {
+          "id": "操作系统-4",
+          "title": "操作系统中的进程有哪几种状态？",
+          "bodyLength": 900
+        },
+        {
+          "id": "操作系统-5",
+          "title": "说下你常用的Linux命令？",
+          "bodyLength": 556
+        },
+        {
+          "id": "操作系统-20",
+          "title": "为什么网络I/O会被阻塞？",
+          "bodyLength": 554
+        },
+        {
+          "id": "操作系统-19",
+          "title": "I/O模型有哪些？",
+          "bodyLength": 552
+        }
+      ]
+    },
+    {
+      "id": "network",
+      "title": "计算机网络",
+      "source": "计算机网络面试题速记通关版 _ 面试刷题 mianshiya.com (1).pdf",
+      "count": 35,
+      "bodyLength": {
+        "min": 402,
+        "max": 1119,
+        "average": 566
+      },
+      "titleLength": {
+        "min": 11,
+        "max": 29
+      },
+      "issues": {
+        "emptyAnswers": [],
+        "veryLongAnswers": [],
+        "suspiciousTitles": []
+      },
+      "longestCards": [
+        {
+          "id": "计算机网络-17",
+          "title": "到底什么是TCP连接？",
+          "bodyLength": 1119
+        },
+        {
+          "id": "计算机网络-20",
+          "title": "一台服务器，最多能建立多少TCP连接？",
+          "bodyLength": 992
+        },
+        {
+          "id": "计算机网络-25",
+          "title": "TCP有超时重传为什么还需要快速重传机制？",
+          "bodyLength": 896
+        },
+        {
+          "id": "计算机网络-15",
+          "title": "TCP和UDP有什么区别？",
+          "bodyLength": 779
+        },
+        {
+          "id": "计算机网络-2",
+          "title": "常见的登录鉴权方式有哪些？各自的优缺点是？",
+          "bodyLength": 653
+        }
+      ]
+    },
+    {
+      "id": "cpp",
+      "title": "C++",
+      "source": "C++ 面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
+      "count": 112,
+      "bodyLength": {
+        "min": 381,
+        "max": 771,
+        "average": 572
+      },
+      "titleLength": {
+        "min": 9,
+        "max": 52
+      },
+      "issues": {
+        "emptyAnswers": [],
+        "veryLongAnswers": [],
+        "suspiciousTitles": []
+      },
+      "longestCards": [
+        {
+          "id": "C++-98",
+          "title": "请介绍C++中future、promise、packaged_task、async的区别？",
+          "bodyLength": 771
+        },
+        {
+          "id": "C++-108",
+          "title": "C++中如何实现一个单例模式？",
+          "bodyLength": 760
+        },
+        {
+          "id": "C++-65",
+          "title": "C++中如何设计一个线程安全的类？",
+          "bodyLength": 744
+        },
+        {
+          "id": "C++-100",
+          "title": "如何理解C++中的atomic？",
+          "bodyLength": 712
+        },
+        {
+          "id": "C++-48",
+          "title": "什么是C++中的RAII？它的使用场景？",
+          "bodyLength": 704
+        }
+      ]
+    },
+    {
+      "id": "linux",
+      "title": "Linux",
+      "source": "Linux 系统面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
+      "count": 20,
+      "bodyLength": {
+        "min": 439,
+        "max": 7159,
+        "average": 1291
+      },
+      "titleLength": {
+        "min": 13,
+        "max": 35
+      },
+      "issues": {
+        "emptyAnswers": [],
+        "veryLongAnswers": [
+          {
+            "id": "Linux-16",
+            "title": "在Linux系统中，如何查找某个目录下包含特定字符串的所有文件？",
+            "bodyLength": 2509
+          },
+          {
+            "id": "Linux-20",
+            "title": "如何使用Linux系统中的top命令进行性能监控？",
+            "bodyLength": 7159
+          }
+        ],
+        "suspiciousTitles": []
+      },
+      "longestCards": [
+        {
+          "id": "Linux-20",
+          "title": "如何使用Linux系统中的top命令进行性能监控？",
+          "bodyLength": 7159
+        },
+        {
+          "id": "Linux-16",
+          "title": "在Linux系统中，如何查找某个目录下包含特定字符串的所有文件？",
+          "bodyLength": 2509
+        },
+        {
+          "id": "Linux-12",
+          "title": "在Linux系统中，如何配置静态IP地址？",
+          "bodyLength": 2011
+        },
+        {
+          "id": "Linux-17",
+          "title": "Linux中的硬链接和软连接是什么，二者有什么区别？",
+          "bodyLength": 1719
+        },
+        {
+          "id": "Linux-1",
+          "title": "CC攻击是什么？什么叫DDOS攻击？什么是网站数据库注入？",
+          "bodyLength": 1437
+        }
+      ]
+    },
+    {
+      "id": "mysql",
+      "title": "MySQL",
+      "source": "MySQL 面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
+      "count": 76,
+      "bodyLength": {
+        "min": 401,
+        "max": 1556,
+        "average": 568
+      },
+      "titleLength": {
+        "min": 10,
+        "max": 64
+      },
+      "issues": {
+        "emptyAnswers": [],
+        "veryLongAnswers": [],
+        "suspiciousTitles": []
+      },
+      "longestCards": [
+        {
+          "id": "MySQL-67",
+          "title": "MySQL的ChangeBuffer是什么？它有什么作用？",
+          "bodyLength": 1556
+        },
+        {
+          "id": "MySQL-13",
+          "title": "MySQL中INNERJOIN、LEFTJOIN和RIGHTJOIN的区别是什么？",
+          "bodyLength": 1271
+        },
+        {
+          "id": "MySQL-66",
+          "title": "MySQL中如何解决深度分页的问题？",
+          "bodyLength": 1119
+        },
+        {
+          "id": "MySQL-74",
+          "title": "MySQL是如何实现事务的？",
+          "bodyLength": 918
+        },
+        {
+          "id": "MySQL-14",
+          "title": "MySQL中DATETIME和TIMESTAMP类型的区别是什么？",
+          "bodyLength": 715
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "emptyAnswers": 0,
+    "veryLongAnswers": 2,
+    "suspiciousTitles": 0
+  }
+}

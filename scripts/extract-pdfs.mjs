@@ -171,6 +171,50 @@ async function extractPdf(fileName) {
   }
 }
 
+function buildChapterReport(chapter) {
+  const lengths = chapter.cards.map((card) => (card.body || '').length);
+  const titleLengths = chapter.cards.map((card) => (card.title || '').length);
+  const longestCards = [...chapter.cards]
+    .sort((a, b) => (b.body || '').length - (a.body || '').length)
+    .slice(0, 5)
+    .map((card) => ({
+      id: card.id,
+      title: card.title,
+      bodyLength: (card.body || '').length,
+    }));
+  const emptyAnswers = chapter.cards
+    .filter((card) => !(card.body || '').trim())
+    .map((card) => ({ id: card.id, title: card.title }));
+  const veryLongAnswers = chapter.cards
+    .filter((card) => (card.body || '').length >= 2500)
+    .map((card) => ({ id: card.id, title: card.title, bodyLength: (card.body || '').length }));
+  const suspiciousTitles = chapter.cards
+    .filter((card) => (card.title || '').length < 4 || (card.title || '').length > 90)
+    .map((card) => ({ id: card.id, title: card.title, titleLength: (card.title || '').length }));
+
+  return {
+    id: chapter.id,
+    title: chapter.title,
+    source: chapter.source,
+    count: chapter.count,
+    bodyLength: {
+      min: lengths.length ? Math.min(...lengths) : 0,
+      max: lengths.length ? Math.max(...lengths) : 0,
+      average: lengths.length ? Math.round(lengths.reduce((sum, length) => sum + length, 0) / lengths.length) : 0,
+    },
+    titleLength: {
+      min: titleLengths.length ? Math.min(...titleLengths) : 0,
+      max: titleLengths.length ? Math.max(...titleLengths) : 0,
+    },
+    issues: {
+      emptyAnswers,
+      veryLongAnswers,
+      suspiciousTitles,
+    },
+    longestCards,
+  };
+}
+
 async function main() {
   const pdfFiles = (await readdir(pdfDir))
     .filter((fileName) => fileName.toLowerCase().endsWith('.pdf'))
@@ -187,11 +231,23 @@ async function main() {
     totalCards: 0,
     chapters: [],
   };
+  const report = {
+    generatedAt: manifest.generatedAt,
+    sourceDir: 'pdfs',
+    totalCards: 0,
+    chapters: [],
+    summary: {
+      emptyAnswers: 0,
+      veryLongAnswers: 0,
+      suspiciousTitles: 0,
+    },
+  };
 
   for (const fileName of pdfFiles) {
     console.log(`Extracting ${fileName}`);
     const chapter = await extractPdf(fileName);
     const file = `chapters/${chapter.id}.json`;
+    const chapterReport = buildChapterReport(chapter);
 
     await writeFile(path.join(dataDir, file), JSON.stringify(chapter, null, 2), 'utf8');
     manifest.chapters.push({
@@ -202,13 +258,25 @@ async function main() {
       count: chapter.count,
     });
     manifest.totalCards += chapter.count;
+    report.totalCards += chapter.count;
+    report.summary.emptyAnswers += chapterReport.issues.emptyAnswers.length;
+    report.summary.veryLongAnswers += chapterReport.issues.veryLongAnswers.length;
+    report.summary.suspiciousTitles += chapterReport.issues.suspiciousTitles.length;
+    report.chapters.push(chapterReport);
   }
 
   await writeFile(path.join(dataDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
+  await writeFile(path.join(dataDir, 'extract-report.json'), JSON.stringify(report, null, 2), 'utf8');
 
   console.log(`Wrote ${manifest.totalCards} cards in ${manifest.chapters.length} chapters.`);
+  console.log(`Wrote data/extract-report.json`);
   for (const chapter of manifest.chapters) {
     console.log(`${chapter.title}: ${chapter.count} cards`);
+  }
+  if (report.summary.emptyAnswers || report.summary.veryLongAnswers || report.summary.suspiciousTitles) {
+    console.log(
+      `Report warnings: empty=${report.summary.emptyAnswers}, long=${report.summary.veryLongAnswers}, title=${report.summary.suspiciousTitles}`
+    );
   }
 }
 
