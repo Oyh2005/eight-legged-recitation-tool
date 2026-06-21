@@ -1,0 +1,13 @@
+{
+  "name": "interview-recite-tool",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "extract": "node scripts/extract-pdfs.mjs",
+    "start": "node scripts/server.mjs"
+  },
+  "dependencies": {
+    "pdf-parse": "^2.4.5"
+  }
+}

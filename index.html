@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>面试八股背诵器</title>
+  <style>
+    :root { --bg:#f6f3ed; --panel:#eee7dc; --card:#fff; --ink:#242424; --muted:#706a60; --line:#ddd3c4; --blue:#2d6cdf; --blue2:#174ea6; --green:#1f7a4d; --orange:#a45b00; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif; }
+    button,input,select { font:inherit; }
+    button { border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); cursor:pointer; min-height:38px; padding:0 14px; }
+    button:hover { border-color:#aaa094; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    .app { display:grid; grid-template-columns:minmax(280px,330px) minmax(0,1fr); min-height:100vh; }
+    aside { display:flex; flex-direction:column; gap:18px; padding:28px; background:var(--panel); border-right:1px solid var(--line); }
+    .brand { display:flex; gap:12px; align-items:center; }
+    .mark { display:grid; place-items:center; width:42px; height:42px; border-radius:8px; background:#222; color:#fff; font-weight:800; }
+    h1 { margin:0; font-size:20px; }
+    .meta { margin:4px 0 0; color:var(--muted); font-size:13px; }
+    label,.label { display:block; margin-bottom:8px; color:var(--muted); font-size:13px; font-weight:700; }
+    select,input[type=search] { width:100%; min-height:42px; border:1px solid var(--line); border-radius:8px; padding:0 12px; background:#fff; outline:none; }
+    select:focus,input[type=search]:focus { border-color:var(--blue); box-shadow:0 0 0 3px rgba(45,108,223,.14); }
+    .seg { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; border:1px solid var(--line); border-radius:8px; background:rgba(255,255,255,.45); }
+    .seg button { border:0; background:transparent; }
+    .seg button.active { background:#222; color:#fff; }
+    .check { display:flex; gap:8px; align-items:center; margin:10px 0; color:var(--ink); font-weight:600; }
+    .check input { width:17px; height:17px; accent-color:var(--blue); }
+    .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:auto; }
+    .stats div { border:1px solid var(--line); border-radius:8px; padding:12px 10px; background:rgba(255,255,255,.55); }
+    .stats strong,.stats span { display:block; }
+    .stats strong { font-size:20px; }
+    .stats span { margin-top:2px; color:var(--muted); font-size:12px; }
+    main { display:grid; grid-template-rows:auto minmax(330px,1fr) auto auto; gap:18px; min-width:0; padding:34px; }
+    .top { display:flex; justify-content:space-between; gap:16px; align-items:end; }
+    .eyebrow { margin:0 0 6px; color:var(--blue2); font-size:13px; font-weight:800; }
+    h2 { margin:0; max-width:920px; font-size:28px; line-height:1.25; overflow-wrap:anywhere; }
+    .count { flex:0 0 auto; border:1px solid var(--line); border-radius:999px; background:#fff; padding:8px 14px; color:var(--muted); font-weight:700; }
+    .card { overflow:auto; border:1px solid var(--line); border-radius:8px; background:#fff; box-shadow:0 18px 50px rgba(30,26,20,.12); padding:28px; }
+    .question { color:var(--muted); font-size:16px; line-height:1.75; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .answer { margin-top:20px; border-top:1px solid var(--line); padding-top:20px; font-size:18px; line-height:1.85; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .answer-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; color:var(--muted); font-size:13px; font-weight:700; }
+    .answer-pager { display:flex; justify-content:center; align-items:center; gap:10px; margin-top:18px; border-top:1px solid var(--line); padding-top:16px; }
+    .answer-pager button { min-width:76px; }
+    .answer-pager span { min-width:96px; text-align:center; color:var(--muted); font-size:13px; font-weight:700; }
+    .hidden { display:none; }
+    .actions,.review { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; }
+    .actions button { min-width:54px; min-height:46px; font-size:18px; font-weight:800; }
+    .actions .primary { min-width:180px; background:var(--blue); border-color:var(--blue); color:#fff; font-size:16px; }
+    .actions .primary:hover { background:var(--blue2); border-color:var(--blue2); }
+    .good { border-color:rgba(31,122,77,.45); background:rgba(31,122,77,.1); color:var(--green); }
+    .hard { border-color:rgba(164,91,0,.45); background:rgba(164,91,0,.1); color:var(--orange); }
+    @media (max-width:820px) { .app{grid-template-columns:1fr;} aside{border-right:0;border-bottom:1px solid var(--line);padding:18px;} main{grid-template-rows:auto minmax(360px,58vh) auto auto;padding:18px;} .top{align-items:start;flex-direction:column;} h2{font-size:22px;} .card{padding:20px;} }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <div class="brand"><span class="mark">记</span><div><h1>面试八股背诵器</h1><p id="meta" class="meta">正在读取题库...</p></div></div>
+      <section><label for="subject">章节</label><select id="subject"></select></section>
+      <section><span class="label">模式</span><div class="seg"><button id="order" class="active">顺序</button><button id="random">随机</button></div></section>
+      <section><label for="search">搜索</label><input id="search" type="search" placeholder="关键词、题目、答案"></section>
+      <section>
+        <label class="check"><input id="hideKnown" type="checkbox"><span>隐藏已会</span></label>
+        <label class="check"><input id="hardOnly" type="checkbox"><span>只看难题</span></label>
+      </section>
+      <section class="stats"><div><strong id="pos">0</strong><span>当前位置</span></div><div><strong id="knownStat">0</strong><span>已会</span></div><div><strong id="hardStat">0</strong><span>难题</span></div></section>
+    </aside>
+    <main>
+      <div class="top"><div><p id="source" class="eyebrow">未选择</p><h2 id="title">正在加载...</h2></div><div id="counter" class="count">0 / 0</div></div>
+      <article class="card"><div id="question" class="question"></div><div id="answer" class="answer hidden"><div id="answerHead" class="answer-head hidden"><span>答案</span><span id="answerMeta"></span></div><div id="answerBody"></div><div id="answerPager" class="answer-pager hidden"><button id="answerPrev" type="button">上一页</button><span id="answerPage"></span><button id="answerNext" type="button">下一页</button></div></div><div id="empty" class="question hidden">没有匹配的卡片</div></article>
+      <div class="actions"><button id="prev" title="上一题">←</button><button id="reveal" class="primary">显示答案</button><button id="next" title="下一题">→</button></div>
+      <div class="review"><button id="known">已会</button><button id="hard">标为难题</button><button id="reset">重置本题</button></div>
+    </main>
+  </div>
+  <script>
+    const ALL_CHAPTERS = '__all__';
+    const state = { manifest:null, chapters:[], subject:ALL_CHAPTERS, mode:'order', search:'', hideKnown:false, hardOnly:false, index:0, revealed:false, answerPage:0, history:[], progress:loadProgress() };
+    const $ = (id) => document.getElementById(id);
+    const el = ['meta','subject','order','random','search','hideKnown','hardOnly','pos','knownStat','hardStat','source','title','counter','question','answer','answerHead','answerMeta','answerBody','answerPager','answerPrev','answerPage','answerNext','empty','prev','reveal','next','known','hard','reset'].reduce((m,id)=>(m[id]=$(id),m),{});
+    function loadProgress(){ try{return JSON.parse(localStorage.getItem('recite-progress')||'{}')}catch{return{}} }
+    function save(){ localStorage.setItem('recite-progress', JSON.stringify(state.progress)); }
+    function all(){ return state.chapters.flatMap(chapter=>chapter.cards.map(card=>({...card, subject:chapter.title, source:chapter.source, chapterId:chapter.id}))); }
+    function filtered(){ const q=state.search.trim().toLowerCase(); return all().filter(c=>{ const p=state.progress[c.id]||{}; return (state.subject===ALL_CHAPTERS||c.chapterId===state.subject) && (!q || (c.title+'\n'+c.body).toLowerCase().includes(q)) && (!state.hideKnown||!p.known) && (!state.hardOnly||p.hard); }); }
+    function card(){ const cards=filtered(); if(!cards.length) return null; state.index=Math.max(0,Math.min(state.index,cards.length-1)); return cards[state.index]; }
+    function resetPos(){ state.index=0; state.revealed=false; state.answerPage=0; state.history=[]; render(); }
+    function move(n){ const cards=filtered(); if(!cards.length) return; state.revealed=false; state.answerPage=0; if(state.mode==='random'&&n>0){ state.history.push(state.index); let next=state.index; while(cards.length>1&&next===state.index) next=Math.floor(Math.random()*cards.length); state.index=next; } else if(state.mode==='random'&&n<0){ state.index=state.history.pop() ?? state.index; } else { state.index=(state.index+n+cards.length)%cards.length; } render(); }
+    function renderSubjects(){ const options=[{id:ALL_CHAPTERS,title:'全部章节'},...state.manifest.chapters]; el.subject.innerHTML=options.map(s=>`<option value="${s.id}">${s.title}</option>`).join(''); el.subject.value=state.subject; }
+    function chapterTitle(){ if(state.subject===ALL_CHAPTERS) return '全部章节'; return state.manifest.chapters.find(chapter=>chapter.id===state.subject)?.title || '未选择'; }
+    function splitLongText(text,maxChars){ const parts=[]; let rest=text.trim(); while(rest.length>maxChars){ let cut=Math.max(rest.lastIndexOf('。',maxChars),rest.lastIndexOf('；',maxChars),rest.lastIndexOf('？',maxChars),rest.lastIndexOf('！',maxChars),rest.lastIndexOf('\n',maxChars)); if(cut<Math.floor(maxChars*.55)) cut=maxChars; parts.push(rest.slice(0,cut+1).trim()); rest=rest.slice(cut+1).trim(); } if(rest) parts.push(rest); return parts; }
+    function paginateAnswer(text){ const maxChars=680; const raw=(text||'这张卡片没有抽取到答案。').trim(); if(raw.length<=maxChars) return [raw]; const blocks=raw.split(/\n{2,}/).map(part=>part.trim()).filter(Boolean).flatMap(part=>part.length>maxChars?splitLongText(part,maxChars):[part]); const pages=[]; let page=''; for(const block of blocks){ const next=page?`${page}\n\n${block}`:block; if(next.length>maxChars&&page){ pages.push(page); page=block; } else { page=next; } } if(page) pages.push(page); return pages; }
+    function setAnswerPage(delta){ const c=card(); if(!c) return; const pages=paginateAnswer(c.body); state.answerPage=Math.max(0,Math.min(state.answerPage+delta,pages.length-1)); render(); }
+    function render(){ if(!state.manifest) return; const cards=filtered(); const c=card(); const off=!c; el.empty.classList.toggle('hidden',!!c); el.question.classList.toggle('hidden',off); el.answer.classList.toggle('hidden',!state.revealed||off); ['prev','reveal','next','known','hard','reset','answerPrev','answerNext'].forEach(id=>el[id].disabled=off); if(!c){ el.source.textContent=chapterTitle(); el.title.textContent='没有匹配的卡片'; el.counter.textContent='0 / 0'; el.question.textContent=''; el.answerBody.textContent=''; el.answerHead.classList.add('hidden'); el.answerPager.classList.add('hidden'); stats(cards,null); return; } const p=state.progress[c.id]||{}; const pages=paginateAnswer(c.body); state.answerPage=Math.max(0,Math.min(state.answerPage,pages.length-1)); el.source.textContent=`${c.subject} · ${c.source}`; el.title.textContent=c.title; el.counter.textContent=`${state.index+1} / ${cards.length}`; el.question.textContent=c.title; el.answerBody.textContent=pages[state.answerPage]; el.answerHead.classList.toggle('hidden',!state.revealed); el.answerMeta.textContent=pages.length>1?`第 ${state.answerPage+1} / ${pages.length} 页`:'完整答案'; el.answerPager.classList.toggle('hidden',!state.revealed||pages.length<=1); el.answerPage.textContent=`第 ${state.answerPage+1} / ${pages.length} 页`; el.answerPrev.disabled=off||state.answerPage===0; el.answerNext.disabled=off||state.answerPage===pages.length-1; el.reveal.textContent=state.revealed?'隐藏答案':'显示答案'; el.known.textContent=p.known?'取消已会':'已会'; el.hard.textContent=p.hard?'取消难题':'标为难题'; el.known.classList.toggle('good',!!p.known); el.hard.classList.toggle('hard',!!p.hard); stats(cards,c); }
+    function stats(cards,c){ const scoped=all().filter(x=>state.subject===ALL_CHAPTERS||x.chapterId===state.subject); el.pos.textContent=c?`${state.index+1}/${cards.length}`:'0'; el.knownStat.textContent=scoped.filter(x=>state.progress[x.id]?.known).length; el.hardStat.textContent=scoped.filter(x=>state.progress[x.id]?.hard).length; }
+    async function loadLibrary(){ const manifestResponse=await fetch('./data/manifest.json',{cache:'no-store'}); if(!manifestResponse.ok) throw new Error(`manifest HTTP ${manifestResponse.status}`); state.manifest=await manifestResponse.json(); state.chapters=await Promise.all(state.manifest.chapters.map(async item=>{ const chapterResponse=await fetch(`./data/${item.file}`,{cache:'no-store'}); if(!chapterResponse.ok) throw new Error(`${item.file} HTTP ${chapterResponse.status}`); return chapterResponse.json(); })); el.meta.textContent=`${state.manifest.totalCards} 张卡片 · ${state.manifest.chapters.length} 个章节`; renderSubjects(); render(); }
+    loadLibrary().catch(e=>{ el.meta.textContent='题库未生成'; el.title.textContent='没有读取到 data/manifest.json'; el.question.textContent=e.message; });
+    el.subject.onchange=e=>{ state.subject=e.target.value; resetPos(); };
+    el.order.onclick=()=>{ state.mode='order'; el.order.classList.add('active'); el.random.classList.remove('active'); resetPos(); };
+    el.random.onclick=()=>{ state.mode='random'; el.random.classList.add('active'); el.order.classList.remove('active'); resetPos(); };
+    el.search.oninput=e=>{ state.search=e.target.value; resetPos(); };
+    el.hideKnown.onchange=e=>{ state.hideKnown=e.target.checked; resetPos(); };
+    el.hardOnly.onchange=e=>{ state.hardOnly=e.target.checked; resetPos(); };
+    el.prev.onclick=()=>move(-1); el.next.onclick=()=>move(1); el.reveal.onclick=()=>{ state.revealed=!state.revealed; if(state.revealed) state.answerPage=0; render(); };
+    el.answerPrev.onclick=()=>setAnswerPage(-1); el.answerNext.onclick=()=>setAnswerPage(1);
+    el.known.onclick=()=>{ const c=card(); if(c){ state.progress[c.id]={...(state.progress[c.id]||{}), known:!state.progress[c.id]?.known}; save(); render(); } };
+    el.hard.onclick=()=>{ const c=card(); if(c){ state.progress[c.id]={...(state.progress[c.id]||{}), hard:!state.progress[c.id]?.hard}; save(); render(); } };
+    el.reset.onclick=()=>{ const c=card(); if(c){ delete state.progress[c.id]; save(); render(); } };
+    addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return; if(e.key==='ArrowLeft') move(-1); if(e.key==='ArrowRight') move(1); if(state.revealed&&e.key==='[') setAnswerPage(-1); if(state.revealed&&e.key===']') setAnswerPage(1); if(e.key===' '){ e.preventDefault(); state.revealed=!state.revealed; if(state.revealed) state.answerPage=0; render(); } });
+  </script>
+</body>
+</html>

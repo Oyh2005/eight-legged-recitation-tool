@@ -1,0 +1,41 @@
+{
+  "generatedAt": "2026-06-21T16:56:15.021Z",
+  "totalCards": 264,
+  "chapters": [
+    {
+      "id": "os",
+      "title": "操作系统",
+      "source": "操作系统面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
+      "file": "chapters/os.json",
+      "count": 21
+    },
+    {
+      "id": "network",
+      "title": "计算机网络",
+      "source": "计算机网络面试题速记通关版 _ 面试刷题 mianshiya.com (1).pdf",
+      "file": "chapters/network.json",
+      "count": 35
+    },
+    {
+      "id": "cpp",
+      "title": "C++",
+      "source": "C++ 面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
+      "file": "chapters/cpp.json",
+      "count": 112
+    },
+    {
+      "id": "linux",
+      "title": "Linux",
+      "source": "Linux 系统面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
+      "file": "chapters/linux.json",
+      "count": 20
+    },
+    {
+      "id": "mysql",
+      "title": "MySQL",
+      "source": "MySQL 面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
+      "file": "chapters/mysql.json",
+      "count": 76
+    }
+  ]
+}
