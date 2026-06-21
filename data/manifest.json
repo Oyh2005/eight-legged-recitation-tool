@@ -1,41 +1,48 @@
 {
-  "generatedAt": "2026-06-21T16:56:15.021Z",
-  "totalCards": 264,
+  "generatedAt": "2026-06-21T18:00:11.393Z",
+  "totalCards": 427,
   "chapters": [
     {
       "id": "os",
       "title": "操作系统",
       "source": "操作系统面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
       "file": "chapters/os.json",
-      "count": 21
+      "count": 22
+    },
+    {
+      "id": "chapter-b43e8m",
+      "title": "后端场景",
+      "source": "后端场景面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
+      "file": "chapters/chapter-b43e8m.json",
+      "count": 126
     },
     {
       "id": "network",
       "title": "计算机网络",
       "source": "计算机网络面试题速记通关版 _ 面试刷题 mianshiya.com (1).pdf",
       "file": "chapters/network.json",
-      "count": 35
+      "count": 37
     },
     {
       "id": "cpp",
       "title": "C++",
       "source": "C++ 面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
       "file": "chapters/cpp.json",
-      "count": 112
+      "count": 119
     },
     {
       "id": "linux",
-      "title": "Linux",
+      "title": "Linux 系统",
       "source": "Linux 系统面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
       "file": "chapters/linux.json",
-      "count": 20
+      "count": 33
     },
     {
       "id": "mysql",
       "title": "MySQL",
       "source": "MySQL 面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
       "file": "chapters/mysql.json",
-      "count": 76
+      "count": 90
     }
   ]
 }

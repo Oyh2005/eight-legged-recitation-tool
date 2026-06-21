@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -215,6 +215,55 @@ function buildChapterReport(chapter) {
   };
 }
 
+async function replaceGeneratedFiles({
+  manifest,
+  report,
+  tempChaptersDir,
+  backupChaptersDir,
+  tempManifestFile,
+  tempReportFile,
+}) {
+  const manifestFile = path.join(dataDir, 'manifest.json');
+  const reportFile = path.join(dataDir, 'extract-report.json');
+  let hasBackup = false;
+  let promotedNewChapters = false;
+
+  await writeFile(tempManifestFile, JSON.stringify(manifest, null, 2), 'utf8');
+  await writeFile(tempReportFile, JSON.stringify(report, null, 2), 'utf8');
+  await rm(backupChaptersDir, { recursive: true, force: true });
+
+  try {
+    try {
+      await rename(chaptersDir, backupChaptersDir);
+      hasBackup = true;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+
+    await rename(tempChaptersDir, chaptersDir);
+    promotedNewChapters = true;
+    await rename(tempManifestFile, manifestFile);
+    await rename(tempReportFile, reportFile);
+
+    if (hasBackup) {
+      await rm(backupChaptersDir, { recursive: true, force: true });
+    }
+  } catch (error) {
+    if (promotedNewChapters) {
+      await rm(chaptersDir, { recursive: true, force: true }).catch(() => {});
+    }
+    if (hasBackup) {
+      await rename(backupChaptersDir, chaptersDir).catch(() => {});
+    }
+    throw error;
+  } finally {
+    await rm(tempChaptersDir, { recursive: true, force: true }).catch(() => {});
+    await rm(tempManifestFile, { force: true }).catch(() => {});
+    await rm(tempReportFile, { force: true }).catch(() => {});
+    await rm(backupChaptersDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function main() {
   const pdfFiles = (await readdir(pdfDir))
     .filter((fileName) => fileName.toLowerCase().endsWith('.pdf'))
@@ -223,8 +272,13 @@ async function main() {
   if (!pdfFiles.length) throw new Error('pdfs 目录没有找到 PDF 文件。');
 
   await mkdir(dataDir, { recursive: true });
-  await rm(chaptersDir, { recursive: true, force: true });
-  await mkdir(chaptersDir, { recursive: true });
+  const runId = `${process.pid}-${Date.now()}`;
+  const tempChaptersDir = path.join(dataDir, `.chapters-tmp-${runId}`);
+  const backupChaptersDir = path.join(dataDir, `.chapters-backup-${runId}`);
+  const tempManifestFile = path.join(dataDir, `.manifest-${runId}.json`);
+  const tempReportFile = path.join(dataDir, `.extract-report-${runId}.json`);
+  await rm(tempChaptersDir, { recursive: true, force: true });
+  await mkdir(tempChaptersDir, { recursive: true });
 
   const manifest = {
     generatedAt: new Date().toISOString(),
@@ -243,30 +297,43 @@ async function main() {
     },
   };
 
-  for (const fileName of pdfFiles) {
-    console.log(`Extracting ${fileName}`);
-    const chapter = await extractPdf(fileName);
-    const file = `chapters/${chapter.id}.json`;
-    const chapterReport = buildChapterReport(chapter);
+  try {
+    for (const fileName of pdfFiles) {
+      console.log(`Extracting ${fileName}`);
+      const chapter = await extractPdf(fileName);
+      const file = `chapters/${chapter.id}.json`;
+      const chapterReport = buildChapterReport(chapter);
 
-    await writeFile(path.join(dataDir, file), JSON.stringify(chapter, null, 2), 'utf8');
-    manifest.chapters.push({
-      id: chapter.id,
-      title: chapter.title,
-      source: chapter.source,
-      file,
-      count: chapter.count,
+      await writeFile(path.join(tempChaptersDir, `${chapter.id}.json`), JSON.stringify(chapter, null, 2), 'utf8');
+      manifest.chapters.push({
+        id: chapter.id,
+        title: chapter.title,
+        source: chapter.source,
+        file,
+        count: chapter.count,
+      });
+      manifest.totalCards += chapter.count;
+      report.totalCards += chapter.count;
+      report.summary.emptyAnswers += chapterReport.issues.emptyAnswers.length;
+      report.summary.veryLongAnswers += chapterReport.issues.veryLongAnswers.length;
+      report.summary.suspiciousTitles += chapterReport.issues.suspiciousTitles.length;
+      report.chapters.push(chapterReport);
+    }
+
+    await replaceGeneratedFiles({
+      manifest,
+      report,
+      tempChaptersDir,
+      backupChaptersDir,
+      tempManifestFile,
+      tempReportFile,
     });
-    manifest.totalCards += chapter.count;
-    report.totalCards += chapter.count;
-    report.summary.emptyAnswers += chapterReport.issues.emptyAnswers.length;
-    report.summary.veryLongAnswers += chapterReport.issues.veryLongAnswers.length;
-    report.summary.suspiciousTitles += chapterReport.issues.suspiciousTitles.length;
-    report.chapters.push(chapterReport);
+  } catch (error) {
+    await rm(tempChaptersDir, { recursive: true, force: true }).catch(() => {});
+    await rm(tempManifestFile, { force: true }).catch(() => {});
+    await rm(tempReportFile, { force: true }).catch(() => {});
+    throw error;
   }
-
-  await writeFile(path.join(dataDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
-  await writeFile(path.join(dataDir, 'extract-report.json'), JSON.stringify(report, null, 2), 'utf8');
 
   console.log(`Wrote ${manifest.totalCards} cards in ${manifest.chapters.length} chapters.`);
   console.log(`Wrote data/extract-report.json`);

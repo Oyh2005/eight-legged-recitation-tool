@@ -1,0 +1,638 @@
+{
+  "id": "chapter-b43e8m",
+  "title": "后端场景",
+  "source": "后端场景面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
+  "count": 126,
+  "cards": [
+    {
+      "id": "chapter-b43e8m-1",
+      "title": "可以⽤⼏⾏代码实现⼀个负载均衡器吗？",
+      "body": "实现⼀个最简负载均衡器，核⼼是选节点的策略。我们⽤ Java 写个轮询的例⼦，10 ⾏代码左右就能跑起来。\n维护⼀个计数器，每次有请求就取 (i++) % servers.size() ，把流量打到对应机器上。这就是轮询，最简单的\n负载策略。\nList<String> servers = Arrays.asList(\"192.168.0.1\", \"192.168.0.2\", \"192.168.0.3\");\nAtomicInteger idx = new AtomicInteger(0);\npublic String getNextServer() {\nint i = idx.getAndIncrement();\nreturn servers.get(i % servers.size());\n}\n如果要加权重，可以按权重展开成列表，⽐如 A:3, B:1 就⽣成 [A,A,A,B]，再轮询。这种叫加权轮询。\n实际⽣产不会这么简单。Nginx ⽤的是平滑加权轮询，Spring Cloud LoadBalancer 提供了响应时间权重、随机、最少\n活跃等策略。Zookeeper 或 Nacos 下发节点列表，配合健康检查⾃动剔除故障实例。\n这类组件的关键是⽆状态，能独⽴部署。像 Ribbon 这种客户端负载均衡，直接在 JVM ⾥完成选择，省去⼀次⽹络跳\n转。"
+    },
+    {
+      "id": "chapter-b43e8m-2",
+      "title": "现在需要你设计⼀个将已登录的⽤户踢下线的功能，如何实现？",
+      "body": "⽤户踢下线本质是让某个⽤户的会话失效，关键在于会话管理和实时通知。\n1）集中式存储 session\n别把登录状态放服务器内存，⽤ Redis 统⼀存 token 或 sessionId。每次请求都去查 Redis，这样你才能主动控制它的\n⽣命周期。\n// 登录时写⼊\nredis.set(\"login:token:\" + token, userId, 30, TimeUnit.MINUTES);\n// 踢⼈时直接删\nredis.del(\"login:token:\" + targetToken);\n2）前端轮询或 WebSocket 主动推送\n光删 token 不够，客户端可能还在操作。要⽴刻断开，得通知前端。可以⽤ WebSocket 建⽴⽤户级通道。\n// 踢⼈逻辑\nstringRedisTemplate.convertAndSend(\"user-logout\", userId + \"\");\n// 前端收到后跳转登录⻚\n3）⽹关层拦截续发请求\n即使前端没及时退出，后续请求到⽹关（⽐如 Spring Cloud Gateway）时，先校验 token 是否已被注销。这块可以⽤\n全局过滤器做。\n4）考虑分布式场景\n单机⽤内存 Map 记录状态⾏不通。集群环境下必须依赖外部存储，Redis 是最通⽤选择。ZooKeeper 也能做，但杀鸡\n⽤⽜⼑。\n典型流程：运营后台触发踢⼈ → 后台发消息到 Redis Channel → 所有⽹关实例更新本地缓存 → 新请求被拦截 →\nWebSocket 推送下线指令。\n注意粒度：按设备踢（多个登录点）还是按账号踢（全下线）。实现⽅式类似，只是 key 的维度不同。"
+    },
+    {
+      "id": "chapter-b43e8m-3",
+      "title": "不能使⽤⼤于⼩于号，如何判断两个正整数的⼤⼩？",
+      "body": "这题其实考的是位运算和数学思维，⾯试官想看你能不能跳出常规的⽐较符。\n1）⽤减法判断符号位\n两个正整数 a 和 b，做 a - b。如果结果是正的，说明 a > b；负的则是 a < b。但不能直接⽤⼤于⼩于号，那怎么判断\n结果正负？看最⾼位（符号位）。Java ⾥可以转成 long 再右移 63 位，取符号位。\nlong diff = (long) a - b;\nif (diff == 0) return \"相等\";\nif ((diff >> 63) == 0) return \"a ⼤于 b\"; // 符号位为 0 是正数\nelse return \"a ⼩于 b\";\n2）逐位⽐较（从⾼位到低位）\n把两个数转成⼆进制，从左往右找第⼀个不同的位。谁那位是 1，谁就⼤。这个适合在⽆法做算术运算的场景，⽐如某\n些硬件限制下。\nfor (int i = 31; i >= 0; i--) {\nint bitA = (a >> i) & 1;\nint bitB = (b >> i) & 1;\nif (bitA != bitB) {\nreturn bitA == 1 ? \"a ⼤于 b\" : \"a ⼩于 b\";\n}\n}\n3）⽤除法特性\na / b 如果⼤于 1，说明 a > b（前提是都是正整数且 b ≠ 0）。但有精度问题，得配合整除判断，实⽤性不如前两种。\n⼀般情况下，减法 + 符号位检测是最直接的替代⽅案。位扫描适合特定场景，⽐如你要在不⽀持算术运算的环境⾥搞\n事。⾯试写第⼀种就够了，第⼆种当加分项提⼀嘴。"
+    },
+    {
+      "id": "chapter-b43e8m-4",
+      "title": "ArrayList ⾥有 1 亿条数据，要怎么去重？",
+      "body": "直接⽤ ArrayList 去重⼀亿条数据，性能基本就崩了。得换思路，不能硬搞。\n核⼼是利⽤ 哈希结构 的唯⼀性特性，把数据往 HashSet 或 LinkedHashSet ⾥塞，重复的⾃然被过滤掉。但⼀\n亿条数据内存占⽤不⼩，普通机器 JVM 堆设到 4~8G 都不⼀定扛得住，得先评估单机内存是否够⽤。\n如果内存吃紧，优先考虑分批处理：\nSet<String> set = new HashSet<>();\nfor (String item : hugeList) {\nset.add(item);\n}\n// 去重后转回 list\nList<String> uniqueList = new ArrayList<>(set);\n要是数据本⾝有业务顺序要求，⽐如要保留⾸次出现的顺序，那就⽤ LinkedHashSet ，它维护了⼀个双向链表，能\n保序。\n真到数据量⼤到单机搞不定，就得上外部⼯具。⽐如⽤ Spark 或 Flink 做分布式去重，或者先写进 HBase/Redis，⽤\n外部存储的唯⼀键能⼒来筛。\n还有⼀种情况，数据全是整数且范围有限（⽐如⽤户 ID 在 10 亿内），可以⽤ RoaringBitmap ，⼏亿数据压缩后可\n能只占⼏⼗ MB，效率极⾼。"
+    },
+    {
+      "id": "chapter-b43e8m-5",
+      "title": "如何设计⼀个点赞系统？",
+      "body": "设计点赞系统，关键是在数据⼀致性、性能和扩展性之间找平衡。⽤户点赞这种操作并发⾼、写多读少，直接怼数据\n库肯定扛不住。\n⼀般⽤分层架构来消化压⼒。前端写请求先打到消息队列，⽐如 Kafka 或 RocketMQ，把瞬时流量削峰填⾕。这样后\n端服务不会被突发的点赞洪流冲垮，系统更稳。\n数据存储通常分两层。热数据⽤ Redis 存，⽐如⽤ Set 或 Sorted Set 记录⽤户对某内容的点赞状态，查得快、写得也\n快。Redis ⾥可以按内容 ID 聚合点赞⽤户，也可以加个计数器⽤ INCR 维护总数。定时任务再把 Redis 的变更异步落\n库，MySQL 或 TiDB 都⾏，保证最终⼀致。\n1）⽤户点赞先写消息队列，响应⽴刻返回 2）消费者从队列拉数据，更新 Redis 中的点赞集合和计数 3）后台任务周\n期性将 Redis 数据合并到数据库\n有个细节是去重。同⼀个⽤户不能重复点，Redis 的 Set 天然⽀持唯⼀性，SADD 操作直接搞定。取消点赞⽤ SREM 就\n⾏，⼲净利落。\n如果内容热度差异⼤，热⻔内容的计数器可能成为热点 key。可以分⽚计数，⽐如⽤ user_id % 16 分 16 个 key，查的\n时候再汇总。这种设计在微博、⼩红书这类产品⾥都验证过，能撑住千万级互动。"
+    },
+    {
+      "id": "chapter-b43e8m-6",
+      "title": "MySQL 中使⽤索引⼀定有效吗？如何排查索引效果？",
+      "body": "索引不是银弹，⽤不对压根不⽣效。常⻅原因⽐如写法导致⽆法命中，像在索引字段上做函数操作 WHERE\nYEAR(create_time) = 2023 ，这直接让B+树失效。或者隐式类型转换，⽐如索引字段是 varchar，但⽤数字查询\n没加引号，MySQL会全表扫描。\n联合索引要遵守最左前缀原则，中间跳字段或者顺序颠倒都可能让索引失效。⽐如索引 (a,b,c) ，查 b=1 and\nc=2 就⽤不上。还有 like 以 % 开头， LIKE '%abc' 这种也⽆法利⽤索引查找。\n想确认索引有没有起作⽤，核⼼是看执⾏计划。⽤ EXPLAIN 分析 SQL，重点关注 type 、 key 和 Extra 字\n段。 type ⾄少到 range 级别才算有效使⽤，最好能达到 ref 或 const。 key 显⽰实际⾛的索引，如果是 NULL 就\n说明没⽤上。 Extra ⾥出现 Using index 表⽰覆盖索引命中，性能好；要是有 Using filesort 或 Using temporary，\n那多半有优化空间。\n线上排查可以⽤ slow query log 配合 pt-query-digest 分析慢查询，定位哪些 SQL 没⾛索引。有时候加了\n索引但数据量⼩，优化器觉得全表扫更快，也会放弃索引，这种情况⼀般不⽤管。"
+    },
+    {
+      "id": "chapter-b43e8m-7",
+      "title": "MySQL 中如何进⾏ SQL 调优？",
+      "body": "SQL 调优不是上来就改语句，先得知道慢在哪。第⼀步永远是开慢查询⽇志，把执⾏时间超过 1 秒的 SQL 捞出来，这\n个阈值可以根据业务调整，⽐如线上核⼼接⼝可能得设成 100ms。\n找到慢 SQL 后，⽤ explain 看执⾏计划。重点关注 type 字段，如果是 ALL 就是全表扫描，index 是全索引扫描，最\n好能做到 range 或 ref。Extra ⾥出现 Using filesort 或 Using temporary 基本就有性能问题，说明排序或分组没⾛好\n索引。\n索引设计要结合查询条件。⽐如经常按 user_id 和 create_time 查订单，那 (user_id, create_time) 的联合索引就很合\n适。记住最左前缀原则，查询时如果跳过 user_id 直接查 create_time，这个联合索引就⽤不上。\n-- ⽐如这张订单表\nSELECT * FROM orders WHERE user_id = 123 AND create_time > '2023-01-01';"
+    },
+    {
+      "id": "chapter-b43e8m-8",
+      "title": "-- 建⽴复合索引",
+      "body": "CREATE INDEX idx_user_time ON orders(user_id, create_time);"
+    },
+    {
+      "id": "chapter-b43e8m-9",
+      "title": "别忘了索引也有成本，写多读少的表加太多索引会拖慢插⼊更新。⼤字段⽐如 text 类型别放索引⾥，可以⽤前缀索引",
+      "body": "或者单独拎出去。\n还有些场景需要改架构。单表数据上亿就得考虑分库分表，ShardingSphere 或者 MyCat 可以帮忙。但分了之后跨库\njoin 和事务就是难题，得从业务设计上规避。\n最后提⼀嘴缓存。热点数据像商品信息，可以放 Redis，避免频繁打到数据库。但要注意缓存穿透、击穿这些坑，合理\n设置过期时间和空值。"
+    },
+    {
+      "id": "chapter-b43e8m-10",
+      "title": "MySQL 中如何解决深度分⻚的问题？",
+      "body": "深度分⻚在 MySQL ⾥是个经典性能问题，尤其是⽤ LIMIT offset, size 这种⽅式，当 offset 很⼤时，⽐如\nLIMIT 1000000, 20 ，数据库得先扫描前 100 万条数据，再取 20 条，查询速度直接崩掉。\n根本原因在于这种分⻚⽅式依赖物理偏移，跳过的⾏越多，执⾏越慢。解决思路是避免使⽤⼤ offset，转⽽⽤基于游\n标的分⻚，也就是利⽤索引字段（通常是主键或有序列）做条件过滤。\n⽐如你查订单列表，按创建时间排序，就可以记录上⼀⻚最后⼀条的时间戳和 ID，在下⼀⻚查询时加 where 条件：\nSELECT * FROM orders\nWHERE id > 1000000\nORDER BY id\nLIMIT 20;\n这种⽅式能⾛主键索引，查询效率稳定在 O(log n)，完全压根不经过前⾯那些⽆效扫描。\n如果业务必须⽀持“跳转到第 N ⻚”，那就搞不定⾼性能了，只能提前算好每个分⻚的边界值，⽐如⽤延迟关联或者维\n护⼀个分⻚索引表，但成本⾼，⼀般推荐前端改成“加载更多”模式。\n还有⼀个办法是结合业务场景⽤缓存，⽐如把热点数据预加载到 Redis，⽤ ZSET 按 score 排序后分⻚取，像 Feed 流\n系统⾥常⻅。\n1）核⼼是避免⼤ offset 的全范围扫描\n2）优先⽤ where + 索引字段替代 limit offset\n3）配合缓存或物化视图提升极端场景体验"
+    },
+    {
+      "id": "chapter-b43e8m-11",
+      "title": "线上发现 Redis 机器爆了，如何优化？",
+      "body": "Redis 机器扛不住了，先别急着加机器，得搞清楚到底是哪块出了问题。⼀般来说就是内存、CPU、⽹络或者连接数撑\n满了。\n1）先看是不是⼤ Key 或热 Key 搞的⻤。⽐如⼀个 Key 存了⼏百万条数据，查⼀次就卡住，删除也慢。⽤ redis-\ncli --bigkeys 扫⼀下，或者⽤ Redis ⾃带的监控⼯具看采样。要是发现某个 Key 特别⼤，考虑拆分，⽐如把⼀个\n⼤ Hash 拆成多个⼩ Hash，或者⽤本地缓存扛⼀部分。\n2）热点数据集中访问，容易压垮单个实例。像秒杀场景，⼀个商品信息被疯狂查。可以考虑多级缓存，⽐如加⼀层\nCaffeine 做本地缓存，但要注意缓存⼀致性。或者⽤ Redis 分⽚，把热点打散到不同节点。\n3）持久化策略也可能背锅。RDB 快照如果数据量⼤，fork ⼦进程会卡主线程；AOF ⽇志写得频繁，磁盘 IO 上去也会\n拖慢响应。⼀般建议 RDB 和 AOF 结合，AOF 配置为每秒刷盘（appendfsync everysec），平衡性能和安全。\n4）连接数太多？可能是客户端没⽤连接池，或者连接泄漏。Spring Boot ⾥⽤ Lettuce 就⽐ Jedis 更省连接，因为它\n是基于 Netty 的⻓连接模型，压根不经过每次建连的开销。\n最后才是横向扩容。Redis Cluster 能⾃动分⽚，但运维复杂度上去了。也可以考虑云⼚商的 Tair 或者阿⾥云 Redis\n版，⾃带热点探测和⼤ Key 分析功能，省点⼼。"
+    },
+    {
+      "id": "chapter-b43e8m-12",
+      "title": "项⽬上有个导出 excel 场景发现很慢，怎么优化？",
+      "body": "导出慢通常卡在数据查询和⽂件⽣成两个环节，得拆开看。\n1）先说数据查询。⼀次性捞⼏万⾏数据，数据库和应⽤服务器内存都扛不住。解决⽅案是改成分⻚查询，但别⽤\nOFFSET/LIMIT ，深分⻚效率太差。换成游标分⻚，⽐如⽤主键 ID 作为游标，每次查下⼀批时从上次结束的位置继\n续，数据库压⼒⼩很多。\n2）⽂件⽣成阶段，传统 POI 同步写⼊会把整个表格撑在内存⾥，数据量⼤了直接 OOM。这时候得切到\nSXSSFWorkbook，它背后⽤了临时⽂件做缓冲，只保留固定数量的⾏在内存中，能处理⼏⼗万⾏不崩。更进⼀步，\n可以边查数据库边写⽂件，流式处理，整个过程内存恒定。\n3）最后是体验优化。异步导出+消息通知，⽤户提交任务后就释放连接，后台⽤定时任务或消息队列（⽐如\nRocketMQ）驱动执⾏，完成后再发邮件或站内信。这样前端不卡，系统也能错峰处理。\n如果并发导出多，加个限流，⽤ Redis 统计任务状态，避免同时跑太多挤占资源。"
+    },
+    {
+      "id": "chapter-b43e8m-13",
+      "title": "项⽬上需要导⼊⼀个⼏百万数据 excel ⽂件到数据库中，有哪些注意点？",
+      "body": "处理⼏百万⾏ Excel ⽂件导⼊，本质是解决 ⼤⽂件解析 和 海量数据写⼊ 两个难题。直接⼀次性读取、加载到内存，\nJVM 压根扛不住，容易 OOM。\n1）必须⽤流式解析，不能全量加载\nApache POI 的 XSSF 是基于 DOM 的，百万数据直接炸。要⽤ SXSSF 或更推荐 EasyExcel，它们底层是 SAX 模式，边\n读边处理，内存只保留固定⾏数（⽐如默认 100 ⾏），⽼数据处理完就 flush 掉。\n2）数据库写⼊要分批，别单条 insert\n⼀条条插，⽹络来回⼏百次，数据库也扛不住。得⽤ INSERT INTO ... VALUES (...), (...), (...) 批量\n插⼊，每批控制在 500~1000 条。结合事务，每批提交⼀次，避免事务太⼤锁表。\n3）考虑异步 + 队列削峰\n前端上传后⽴即返回“已接收”，后台⽤线程池或消息队列（⽐如 RabbitMQ、Kafka）逐步消费解析和⼊库，防⽌瞬\n时资源打满。\n4）加个进度反馈和错误回滚\n导⼊过程⻓，⽤户不知道状态会焦虑。可以存 Redis 记录当前⾏数、成功/失败数。出错时最好能定位到哪⼀⾏有问\n题，记录⽇志，⽀持重试或跳过。\n// EasyExcel 核⼼写法⽰意\nEasyExcel.read(file, DataModel.class, new AnalysisEventListener<DataModel>() {\nprivate List<DataModel> buffer = new ArrayList<>();\npublic void invoke(DataModel data, AnalysisContext context) {\nbuffer.add(data);\nif (buffer.size() >= 500) {\nsaveToDbInBatch(buffer);\nbuffer.clear();\n}\n}\npublic void doAfterAllAnalysed(AnalysisContext context) {\nif (!buffer.isEmpty()) {\nsaveToDbInBatch(buffer);\n}\n}\n}).sheet().doRead();"
+    },
+    {
+      "id": "chapter-b43e8m-14",
+      "title": "如果⼀笔订单，⽤户在微信和⽀付宝同时⽀付，会怎么样？",
+      "body": "订单系统必须保证⼀笔订单只能成功⽀付⼀次，不管⽤户从微信、⽀付宝还是其他渠道发起。这其实是分布式场景下\n的幂等性问题。\n1） 订单服务在收到⽀付请求时，得先查订单状态。如果已经⽀付成功，直接返回成功结果，压根不经过后续流程。\n2） 关键在⽀付单的设计。每笔⽀付请求都会⽣成唯⼀的业务流⽔号，⽐如⽤订单ID + 渠道做唯⼀索引。MySQL 唯⼀\n约束能防⽌重复记录插⼊。\n3） 状态机控制也很重要。订单状态从“待⽀付”到“已⽀付”是单向的。哪怕微信回调⼀次、⽀付宝回调⼀次，第⼆\n次更新会因为状态不符或唯⼀键冲突被拒绝。\n// 伪代码⽰意\npublic boolean payCallback(PayNotify notify) {\nOrder order = orderService.getById(notify.getOrderId());\nif (order.isPaid()) {\nreturn true; // 已⽀付，直接成功\n}\n// 尝试更新状态，加条件：当前状态必须是待⽀付\nint updated = orderMapper.updateStatus(\norder.getId(), OrderStatus.PAID, OrderStatus.WAIT_PAY);\nif (updated == 0) {\nreturn false; // 更新失败，说明已被处理\n}\nreturn true;\n}\n典型做法是把“防重”放在最前⾯，像秒杀⼀样，Redis 可以缓存订单⽀付结果，减少数据库压⼒。RocketMQ 这类中\n间件也能通过消息去重机制辅助。"
+    },
+    {
+      "id": "chapter-b43e8m-15",
+      "title": "⼀笔订单，在取消的那⼀刻⽤户刚好付款了，怎么办？",
+      "body": "订单取消时⽤户刚好付款，本质是状态冲突问题，常⻅于⾼并发场景。关键不是时间点，⽽是系统如何保证最终⼀致\n性。\n1） 核⼼思路是“以⽀付为准”，所有状态变更都要⾛可靠事件驱动。⽐如⽤户点击取消，订单服务只是发起取消流\n程，进⼊“取消中”状态，但不直接关单。\n2） ⽀付成功会发⼀个全局唯⼀的⽀付回调，这个回调必须能穿透到订单系统。收到回调后，先查订单当前状态。如果\n发现正在取消，得判断取消请求是否在⽀付消息之前到达⸺靠分布式锁或版本号控制。\n3） ⼀般做法是在订单表加个状态机字段，⽐如 status 和 version 。⽀付回调处理时⽤ SQL：\nUPDATE orders SET status = 'PAID', version = version + 1"
+    },
+    {
+      "id": "chapter-b43e8m-16",
+      "title": "WHERE order_id = ? AND status IN ('CREATED', 'CANCELING') AND version = ?",
+      "body": "更新成功说明⽀付胜出；如果失败，再⾛补偿逻辑，⽐如通知⽤户“已退款”或⼈⼯介⼊。\n4） 实际项⽬⾥，像⽀付宝、微信⽀付都要求商户做对账，每天跑⼀次核对。哪怕当时没处理好，也能通过对账⽂件发\n现异常订单，后台补单或退款。\n整个过程不能靠⼈⾁判断，得靠幂等设计和异步补偿。TCC、Saga 这类模式在这⾥也适⽤，但⼤多数公司⽤“最终⼀\n致+⼈⼯兜底”更实际。"
+    },
+    {
+      "id": "chapter-b43e8m-17",
+      "title": "从⽹关再到各个后端服务，如何设置 RPC 的超时时间，要考虑哪些问题？",
+      "body": "RPC 超时设置不是拍脑袋定的，得⼀层层往下推演。⽹关进来的请求，每个环节都要有超时控制，否则⼀个慢调⽤就\n能把线程池拖死。\n1）链路传导：⽹关收到请求后，会调⽤订单、⽤户等下游服务。假设⽹关总超时设了 800ms，那它调⽤的每个 RPC\n超时加起来得⼩于这个数，不然没意义。⽐如你设了三个调⽤各 500ms，并发⾛也有可能整体超时翻倍。\n2）逐层收敛：⼀般建议越靠近底层，超时时间越短。⽐如缓存层 Redis 调⽤通常不超过 50ms，数据库同理。如果⼀\n个 DB 查询要 200ms，那⼤概率是慢 SQL 该优化了，⽽不是延⻓超时扛住。\n3）隔离与重试：不同服务要有独⽴的超时配置，不能共⽤⼀套。像⽀付这种核⼼链路可以单独设更严苛的超时。重试\n策略也要配合，⽐如最多重试 2 次，每次超时 100ms，避免雪崩。\n4）默认值陷阱：很多框架默认超时是 -1（⽆限等待）或者 30 秒，上线就炸。必须显式配置，Spring Cloud Alibaba\n的 feign.client.config.default.connectTimeout 和 readTimeout 就得写清楚。\n代码上以 Feign 为例：\n@FeignClient(name = \"order-service\", configuration = ClientConfig.class)\npublic interface OrderClient {\n@GetMapping(\"/orders/{id}\")\nOrder getOrder(@PathVariable(\"id\") String id);\n}\n// 配置类\npublic class ClientConfig {\n@Bean\npublic Request.Options options() {\nreturn new Request.Options(100, 800); // connect 100ms, read 800ms\n}\n}\n整个调⽤链路就像漏⽃，上游时间宽⼀点，下游迅速收窄。监控也得跟上，⽤ SkyWalking 或 Prometheus 看 P99 延\n迟，动态调整才靠谱。\n线上数据库连接池爆满问题排查\n数据库连接池爆满，说⽩了就是应⽤拿不到连接了。⼀般会表现为接⼝⼤⾯积超时，监控⾥看到数据库等待连接的队\n列飙升，⽐如 Druid 的 activeCount 接近 maxActive。\n问题得从上下两层看。上层是应⽤代码，常⻅的是连接没及时归还。⽐如⽤了 try-with-resources 但忘了写 close，或\n者事务注解范围太⼤，⼀个⽅法⾥塞了⼏⼗秒的业务逻辑，连接被⻓时间占⽤。还有种情况是异步线程⾥开了事务，\n主线程结束了连接还在。\n下层是数据库本⾝。如果 DB 出现慢查询，哪怕应⽤代码没问题，连接也会卡在执⾏ SQL 阶段。这时候看监控会发现\n数据库 CPU 打满，或者有⼤量 state 为 Sending data 的会话。可以查 information_schema.processlist 找出慢\nSQL。\n排查步骤：\n1）先看应⽤⽇志和监控，确认是连接池耗尽还是数据库处理不过来。 2）如果是连接池问题，⽤ Arthas 这类⼯具\ndump 线程栈，找 WAITING 在 DataSource.getConnection 的线程，看它之前在哪调⽤的。 3）结合慢 SQL ⽇志，看\n是否有某个 SQL 耗时突增。 4）检查代码⾥事务的传播⾏为和作⽤范围，@Transactional 别乱加。"
+    },
+    {
+      "id": "chapter-b43e8m-18",
+      "title": "每次进⼊订单列表⻚⾯都会触发全量同步？",
+      "body": "订单列表每次进⼊都全量同步，这设计⼤概率有问题，得先搞清楚“同步”的到底是啥。\n如果是指每次打开⻚⾯都从数据库把所有订单查⼀遍，那其实不算“同步”，就是普通的查询。这种场景下，全量拉取\n在数据量⼩的时候还能扛住，但订单量⼀上来，⽐如超过 10 万条，查询慢、内存压⼒⼤，接⼝响应可能直接崩掉。正\n确的做法是分⻚查询，加上状态、时间等条件过滤，只拿⽤户关⼼的数据。\n真正的“同步”⼀般指系统间数据⼀致性，⽐如客户端本地缓存和服务器数据对⻬。这时候全量同步就更危险了，不\n仅耗流量，还可能压垮服务端。像美团或者淘宝的订单列表，都是靠增量同步 + ⻓轮询或 WebSocket 推送更新，客户\n端通过 lastId 或时间戳拉取新增或变更的订单，⽼数据本地缓存。\n// 客户端带 lastTimestamp 请求\n@GetMapping(\"/orders\")\npublic List<Order> getOrders(@RequestParam Long lastTimestamp) {\nreturn orderService.getNewOrdersAfter(lastTimestamp);\n}\n1）全量同步只适合⾸次加载或数据修复场景\n2）⽇常请求必须⾛增量机制，配合合理的缓存策略\n3）服务端要有防刷机制，避免恶意请求搞垮数据库\nJDK 序列化问题排查\n排查 JDK 序列化问题，关键得看清楚整个链路⾥对象是怎么被写出去⼜读回来的。很多问题其实出在序列化协议的隐\n式规则上。\n1）⾸先确认类是否实现了 Serializable 接⼝，并且最好显式定义 serialVersionUID 。不定义的话 JVM 会\n根据类结构⾃动⽣成，⼀旦类有改动，前后不⼀致直接抛 InvalidClassException 。⽣产环境建议固定这个值，\n避免因类变更导致反序列化失败。\n2）注意⾮瞬态字段必须可序列化。如果某个字段是⾃定义类型且没实现 Serializable ，序列化时就会报\nNotSerializableException 。排查时重点看堆栈⾥的字段名，快速定位“罪魁祸⾸”。\n3）静态字段和 transient 字段不会被序列化。这是设计使然，但如果业务逻辑依赖这些值恢复状态，就会出问\n题。⽐如缓存状态写在 static ⾥，反序列化后为空，数据丢了。\n4）⽗类没有实现 Serializable 接⼝时，⼦类序列化只会保存⼦类字段，⽗类字段在反序列化后回到默认值（0、\nnull 等）。这种情况可以⽤ writeObject 和 readObject ⼿动控制流程，像 ArrayList 就这么⼲过。\nprivate void writeObject(ObjectOutputStream out) throws IOException {\nout.defaultWriteObject();\nout.writeInt(size);\n}\n5）不同 JVM 版本间序列化格式可能有差异，尤其是涉及内部类、枚举或 lambda 表达式时。跨版本迁移要⼩⼼，建\n议⽤ JSON 或 Protobuf 这类稳定协议做持久化。\n调⽤流程⽰意\nSpring Cloud Gateway 500 问题排查\n500 错误在 Spring Cloud Gateway ⾥，基本就是内部异常被触发，⽹关本⾝没处理好请求。别急着看下游服务，先确\n认是⽹关层崩了还是转发后出的问题。\n第⼀反应应该是开 debug ⽇志。把 org.springframework.cloud.gateway 包的⽇志级别调到 DEBUG 或\nTRACE，重点看 FilteringWebHandler、RoutePredicateHandlerMapping 这些组件的执⾏路径。有没有过滤器抛异"
+    },
+    {
+      "id": "chapter-b43e8m-19",
+      "title": "常？路由匹配失败？断⾔不通过？",
+      "body": "常⻅坑点有⼏个。⾃定义 GlobalFilter 写得不稳，⽐如在 pre 阶段做了空指针操作，直接炸在⽹关层。还有就是\nHystrix 或 Resilience4j 熔断后 fallback 处理不当，返回了个 null 或⾮法响应体，也会导致 500。另外跨域配置如果⼿\n动写了 filter，CORS 头处理出错也可能返回服务器错误。\n代码上注意这类写法：\nexchange.getResponse().setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR);\nreturn exchange.getResponse().setComplete();\n这种⼿动设 500 的地⽅要排查是否条件判断过宽。\n另⼀个关键是分清责任边界。⽤ curl 或 postman 直接打⽹关，如果还 500，那就是⽹关⾃⼰有问题。如果单独调下游\n是好的，⾛⽹关才 500，⼤概率是 predicates 或 filters 配置错了。⽐如加了 StripPrefix 导致路径 404 转成 500 异常\n流。"
+    },
+    {
+      "id": "chapter-b43e8m-20",
+      "title": "商家想要知道⾃⼰店铺卖的最好的 top 50 商品，如何实现这个功能？",
+      "body": "⽤ Redis 的 Sorted Set 就能轻松搞定。每个商品卖⼀单，就给它的分数加⼀，查 top 50 直接按分数倒序取就⾏。\n1）每卖出⼀个商品，执⾏⼀条 zadd 指令\n// 商品 ID 作为 member，销量 +1 作为 score 更新\nredisTemplate.opsForZSet().incrementScore(\"sales_rank\", \"item_10086\", 1);\n2）查询销量最⾼的 50 个商品，直接 range 逆序取\n// 从最⾼分开始取前 50\nSet<String> top50 = redisTemplate.opsForZSet().reverseRange(\"sales_rank\", 0, 49);\n这个结构特别适合实时榜单场景，像淘宝的“热销榜”、抖⾳的“热榜”都是这么⼲的。Sorted Set 底层是跳表 +\nhash，插⼊和查询都是 O(log N)，10 万商品⾥查 top 50 压根不费劲。\n注意别把所有商品全放⼀个 key ⾥，后期数据⼤了会阻塞。可以按类⽬分桶，⽐如 sales_rank:electronics 、\nsales_rank:clothing ，读写更分散。\n如果要⽀持⽇期维度，⽐如“今⽇ Top 50”，那就每天⽣成⼀个新 key，⽐如 sales_rank:20240601 ，定时任务\n凌晨合并前⼀天数据归档就⾏。"
+    },
+    {
+      "id": "chapter-b43e8m-21",
+      "title": "朋友圈点赞功能如何实现，简单说说？",
+      "body": "朋友圈点赞功能的关键是平衡读写性能和数据⼀致性，尤其是热点动态的⾼并发场景。\n1）数据模型设计上，通常⽤两个集合存储：⼀个是点赞记录表（⽤户ID + 动态ID），另⼀个是缓存中的点赞数计数\n器。每次点赞先操作记录表，再异步更新计数。\n2）为了扛住⾼并发读，⽐如⾸⻚刷屏时批量展⽰点赞数，⼀般把计数存在 Redis ⾥。key 可以设计成\nlike_count:feed_id ，查⼀条动态的点赞数就是 O(1) 操作。\n3）写⼊时要防重复点赞，可以⽤ Redis 的 Set 结构存每个动态的点赞⽤户 ID，利⽤ SADD 原⼦性判断是否已点过。\n或者在数据库层⾯建唯⼀索引。\n4）对于超热内容，⽐如明星官宣，直接写数据库会成为瓶颈。这时候可以先写缓存+消息队列削峰，⽐如⽤ Kafka 接\n收点赞事件，后端消费批量落库，避免数据库被压垮。\n5）展⽰点赞列表时，如果⼈太多就不全显⽰，⼀般只显⽰共多少⼈，以及前⼏个好友或随机抽样。真要看全部，再分\n⻚查数据库。\n代码层⾯核⼼操作类似：\n// ⽤户点赞\nBoolean isAdded = redisTemplate.opsForSet().add(\"likes:\" + feedId, userId);\nif (isAdded != null && isAdded) {\nredisTemplate.opsForValue().increment(\"like_count:\" + feedId);\n}\n整个链路可以结合本地缓存、CDN、异步化来降低延迟，本质是⽤空间换时间，把脏活累活往后挪。"
+    },
+    {
+      "id": "chapter-b43e8m-22",
+      "title": "分布式锁⼀般都怎样实现？",
+      "body": "分布式锁的实现，关键是要在多个节点之间协调对共享资源的访问，保证同⼀时刻只有⼀个客户端能拿到锁。常⻅的\n实现⽅式有三种。\n1）基于数据库实现，⽐如⽤ MySQL 的唯⼀索引或者乐观锁 version 字段。简单场景可以⽤，但性能差，⼀般扛不住\n⾼并发。\n2）基于 Redis，这是最常⽤的⽅案。利⽤ SET key value NX PX milliseconds 这个原⼦操作，value ⼀般是\n随机字符串或线程 ID，防⽌误删。释放锁时要⽤ Lua 脚本，确保“读取 value - 判断 - 删除”是原⼦的。Redisson 就\n是这么⼲的，还⽀持可重⼊、看⻔狗⾃动续期。\n3）基于 ZooKeeper，利⽤临时顺序节点和 Watch 机制。谁创建的节点序号最⼩，谁就获得锁。ZooKeeper 本⾝⼀致\n性更强，但系统复杂度也⾼，像 Curator 框架封装了分布式锁逻辑。\nRedis ⽅案胜在性能好、易落地，⼤多数互联⽹公司⽤它。但要注意锁过期时间不好定，太短可能业务没执⾏完就被释\n放，太⻓⼜影响响应。所以 可重⼊ 和 ⾃动续期 很重要，不然容易出问题。\n别⾃⼰从零写，直接上 Redisson 或 Curator，省事还靠谱。"
+    },
+    {
+      "id": "chapter-b43e8m-23",
+      "title": "如果让你统计每个接⼝每分钟调⽤次数怎么统计？",
+      "body": "⽤滑动窗⼝计数器最实在，固定时间⽚加原⼦变量就能扛住⾼并发。\n1）每分钟初始化⼀个桶，key 是接⼝名 + 时间戳（分钟级），value ⽤ AtomicInteger 存调⽤量\n2）请求进来时算当前分钟 key，get or create 桶，increment\n3）过期桶定时清理，⽐如只保留最近 5 分钟，避免内存爆掉\n要是量⼤，可以加⼀级本地缓存 + 批量上报到 Redis 或 Kafka，⽐如每 10 秒 flush ⼀次，减少写压⼒。像 Sentinel 这\n种流量治理组件就是这么⼲的，本地⽤滑动窗⼝统计，聚合后⾛异步线程上报。\n代码核⼼就这⼏句：\nConcurrentHashMap<String, AtomicInteger> counter = new ConcurrentHashMap<>();\nString key = \"api:/user/get:\" + (System.currentTimeMillis() / 60000);\ncounter.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();\n注意别⽤ synchronized，压根不经过锁才能扛住⼤流量。AtomicInteger CAS 操作在⼤多数场景⾜够快。\n要是要求精确去重（⽐如防刷），就得上 Redis 的 INCR + EXPIRE 组合，靠分布式锁或 Lua 脚本保证原⼦性。但纯计数\n场景，本地内存+批量持久化更轻更快。\n线上消息队列故障，兜底改造⽅案\n消息队列挂了，最怕的就是数据丢了或者服务直接不可⽤。兜底的核⼼是保证关键链路还能⾛通，常⻅的做法就是引\n⼊降级和本地缓存机制。\n1）先考虑业务场景是不是允许短暂不⼀致。⽐如订单创建这种，可以先把消息写到数据库的⼀个待发送表⾥，后⾯等\nMQ 恢复了再异步补发。这个表其实就是个轻量级的持久化缓冲区，⽤定时任务去轮询重试就⾏。\n2）如果对实时性要求⾼，可以⽤本地内存队列做临时中转。⽐如⽤ Disruptor 或者 BlockingQueue 在 JVM ⾥暂存⼀\n下，同时配合健康检查开关，MQ 不可⽤时⾃动切到本地存储。注意得控制内存⼤⼩，避免 OOM。\n3）还有⼀种更稳的⽅案是多活架构，⽐如 RocketMQ 的 Dledger 模式，本⾝就有⾼可⽤能⼒。但如果整个集群都炸\n了，那就得靠外部⼿段，像阿⾥内部有些系统会把消息镜像⼀份到 Tair 这种分布式缓存⾥，双通道保障。\n代码上其实很简单，关键是个状态判断：\nif (mqService.isHealthy()) {\nmqService.send(msg);\n} else {\nlocalQueue.offer(msg); // 落地或本地缓存\n}\n恢复的时候要有补偿流程，⽐如监听 MQ 可⽤事件，触发批量重放。整个过程要加监控和告警，不然你压根不知道啥\n时候该切回去。\n要不要做兜底，得看业务容忍度。⾦融类交易⼀般必须有，后台⽇志采集这类丢了也没事的，完全可以不搞。"
+    },
+    {
+      "id": "chapter-b43e8m-24",
+      "title": "消息队列设计成推消息还是拉消息？推拉模式的优缺点？",
+      "body": "消息队列到底是推还是拉，其实没有标准答案，关键看场景和设计⽬标。\n1）推模式（Push）是服务端主动把消息发给消费者。好处是实时性好，消息⼀到就能⽴刻推下去，像 Kafka 的\nconsumer pull 其实底层⽤了⻓轮询模拟 push。但问题也很明显，如果消费者处理能⼒跟不上，容易被压垮，系统搞\n不定。\n2）拉模式（Pull）是消费者⾃⼰来取消息。灵活性⾼，消费者可以按⾃⼰的节奏消费，⽐如 RocketMQ 就是典型的\npull 模式。但缺点是可能有延迟，得靠轮询，太频繁浪费资源，间隔太久⼜不及时。\n3）所以很多系统⾛混合路线。Kafka 看起来是 pull，但通过参数控制每次拉取数量和等待时间，做到“准实时”。⽽\nRabbitMQ 在 direct 等交换器下更像是 push，配合 QoS 限流，避免消费者过载。\n真正的核⼼在于流量控制和负载均衡。push 容易造成雪崩，pull 可能增加 broker 查询压⼒。选择时得看吞吐要求、\n消费稳定性、⽹络开销这些维度。\n举个例⼦，⽇志收集这种⾼吞吐场景⽤ pull 更稳；⽽订单状态通知这类强实时需求，适合可控的 push + 限流组合。\n最终选哪种，不是技术决定，⽽是业务说了算。"
+    },
+    {
+      "id": "chapter-b43e8m-25",
+      "title": "什么是限流？限流算法有哪些？怎么实现的？",
+      "body": "限流本质是控制系统的输⼊或输出流量，防⽌突发⾼并发压垮服务。⽐如秒杀场景，系统只能扛住 2000 QPS，那就要\n把超过的请求挡掉或排队。\n常⻅的限流算法就三种：计数器、滑动窗⼝、漏桶和令牌桶。前两个其实是⼀类思路，后两个更精细。\n1）计数器最简单，⽐如限制 1 秒最多 100 次请求，就⽤⼀个变量累加这 1 秒内的请求数，超了就拒绝。但它在时间边\n界会有突刺问题，⽐如第 1 秒最后 10ms 放⾏ 100 个，第 2 秒开头⼜放⾏ 100 个，瞬间 200 个请求打进来。\n2）滑动窗⼝解决了这个问题，把 1 秒拆成 10 个 100ms 的⼩格⼦，每次只看最近连续的 10 个格⼦的总请求数。这样\n流量更平滑，Redis + Lua 可以实现，Sentinel ⾥就有这玩意。\n3）漏桶模型强调恒定速率处理请求，不管进来的多快，都按固定速度“漏⽔”处理。超出桶容量的请求直接丢弃。它\n能削峰填⾕，但⽆法应对短时间的合理 burst 流量。\n4）令牌桶反过来，允许⼀定程度的突发。⽐如每秒往桶⾥放 100 个令牌，请求来要先拿到令牌才能执⾏。桶⾥最多存\n200 个令牌，意味着最多能承受 200 的瞬时并发，之后没令牌就等着或者被拒。Guava RateLimiter ⽤的就是这个。\n代码上，⽤ Redis 实现分布式限流⽐较常⻅，⽐如⽤ INCR 维护窗⼝计数，配合 EXPIRE 设置过期时间。集群环境\n下也可以⽤ Sentinel 这种中间件统⼀控制。"
+    },
+    {
+      "id": "chapter-b43e8m-26",
+      "title": "线上 CPU 飙⾼如何排查？",
+      "body": "CPU 飙⾼排查本质是找到占⽤ CPU 的元凶线程，并定位到代码堆栈。整个过程分三步⾛：先看系统，再看进程，最后\n看线程和堆栈。\n1）⽤ top 命令看整体 CPU 使⽤情况，如果 %Cpu(s) 的 us（⽤户态）或 sy（内核态）持续⾼于 80%，说明系统\n压⼒⼤。\n2）继续在 top 中按 P 按 CPU 排序，找到 Java 进程的 PID。\n3）执⾏ top -H -p <PID> ，查看该进程下所有线程的 CPU 占⽤，找出 top ⼏个⾼消耗线程，记下其线程 ID\n（TID）。\n接着把 TID 转成 16 进制（⽐如 printf \"%x\\n\" <TID> ），然后⽤ jstack 抓堆栈： jstack <PID> | grep -A\n50 <hex_TID> ，就能看到对应线程的调⽤栈，通常是 RUNNABLE 状态的业务线程在死循环、正则回溯、频繁 GC\n或序列化卡住。\n常⻅场景⽐如：\n正则表达式存在灾难性回溯，像 (.+)+ 匹配⻓字符串，CPU 直接拉满。\n⽇志⾥频繁输出⼤对象 JSON，Jackson/Gson 在序列化时卡住。\n外部依赖超时导致线程池积压，⼤量线程处于 RUNNABLE 等待⽹络返回。\n代码上可以⽤ ThreadMXBean 主动监控，但线上第⼀反应还是 top + jstack 组合拳最稳。如果是容器环境，记\n得进宿主机操作或⽤ kubectl exec 。"
+    },
+    {
+      "id": "chapter-b43e8m-27",
+      "title": "如何实现数据库的不停服迁移？",
+      "body": "不停服迁移的核⼼是双写同步和数据校验，整个过程要保证业务⽆感、数据不丢。\n1）先做结构兼容改造。⽼库和新库字段设计得能共存，⽐如新增⾮空字段要有默认值，避免双写时报错。\n2）开启双写。在代码⾥把数据库操作改成同时写两份，⽼库和新库都落数据。读还是只从⽼库读，这时候新库只是\n个“影⼦库”。\n// 伪代码⽰意：双写阶段\nuserDao.writeToOldDB(user);\nuserDao.writeToNewDB(user); // 异步发消息也可以，但要考虑失败重试\n3）跑数据迁移⼯具，把⽼库的历史数据搬过去。可以⽤ DataX 或 Canal + Kafka + Flink 这类组合，边搬边追增量。\n4）数据⽐对。拿⼯具抽样⽐对两边的数据⼀致性，⽐如阿⾥的 DataDiff，发现不⼀致就补。\n5）切换读流量。确认数据基本⼀致后，先把读请求切到新库，观察⼀段时间。\n6）下线双写。读稳定了，再把双写关掉，只写新库，⽼库归档。\n整个过程最怕的是中间出错导致数据不⼀致。所以每⼀步都要有监控和回滚⽅案，⽐如⽤ Canal 监听 binlog 做实时反\n向补偿。"
+    },
+    {
+      "id": "chapter-b43e8m-28",
+      "title": "Java 写⼊⽂件到磁盘会经历哪些过程？",
+      "body": "写⽂件这事⼉，看起来简单，底层其实绕了好⼏道弯。从 Java 代码调 write() 开始，数据不是直接进磁盘的。\n1）⽤户态缓冲\nJava 的 FileOutputStream 或 BufferedOutputStream 先把数据写到⽤户空间的缓冲区。这个阶段压根不涉\n及系统调⽤，只是内存拷⻉。\n2）内核⻚缓存（Page Cache）\n真正触发 IO 是调⽤ flush() 或缓冲满时，JVM 发起 write 系统调⽤，数据从⽤户缓冲复制到内核的 Page Cache。\n这时候应⽤线程可能阻塞，也可能不阻塞，取决于是否⽤ NIO 的异步模式。\n3）脏⻚回写（Writeback）\n数据到了 Page Cache 并不算落盘，标记为“脏⻚”。由内核线程 pdflush （或现在的 writeback ⼦系统）在后\n台把脏⻚写⼊磁盘。时机受 vm.dirty_ratio 、 vm.dirty_background_ratio 这些参数控制。\n4）块设备层与磁盘控制器\n数据经过虚拟⽂件系统（VFS）、具体⽂件系统（⽐如 ext4）、块设备层，最后通过 IO 调度器（如 CFQ、NOOP）发给\n磁盘控制器。SSD 和 HDD 处理⽅式不同，但都涉及物理写⼊。\n5）持久化确认\n只有当磁盘控制器真正把数据写⼊⾮易失介质，并返回确认信号，才算完成。如果中途断电，没刷下去的数据就丢\n了。\n想确保数据落盘，得调 channel.force(true) ，它对应 fsync() 系统调⽤，强制刷脏⻚和磁盘写缓存。\nHashMap 是不是线程安全的？如果让你来实现⼀个线程安全的 HashMap 你要怎么设计？如果不⽤"
+    },
+    {
+      "id": "chapter-b43e8m-29",
+      "title": "加锁你要怎么设计？",
+      "body": "HashMap 本⾝不是线程安全的，多线程环境下并发写可能会导致链表成环、数据覆盖等问题。JDK 提供了\nCollections.synchronizedMap 来包装出线程安全版本，但它是粗粒度锁，所有操作都互斥，性能差。\n真正实⽤的⽅案是 ConcurrentHashMap。它不靠单⼀锁解决问题，⽽是把 map 拆成多个 segment 或桶，每个部分\n独⽴加锁。JDK 7 ⽤分段锁（ReentrantLock），JDK 8 改为 CAS + synchronized，锁粒度细化到桶头节点。读操作\n基本⽆锁，写操作只锁冲突的链头，⾼并发下能扛住⼏千 QPS。\n如果让你⼿写⼀个⽆锁的线程安全 Map，思路得转向不可变性和⽆锁结构。⽐如⽤ ConcurrentSkipListMap ，基\n于跳表实现有序 Map，底层⽤ CAS 操作维护节点指针，读写并发⾼，天然⽀持范围查询。或者⽤\nCopyOnWriteMap 思路，写时复制整个 map，适合读远多于写的场景，像配置中⼼缓存这种。\n1）核⼼是减少锁竞争，不是消灭并发问题\n2）常⻅误区是给 HashMap 外层套 synchronized，这会成为性能瓶颈\n3）真要⾃研，优先考虑 JDK 已有⽅案的设计思想，别从零造轮⼦"
+    },
+    {
+      "id": "chapter-b43e8m-30",
+      "title": "如何避免⽤户重复下单（多次下单未⽀付，占⽤库存）",
+      "body": "⽤户重复下单这事⼉，本质是解决接⼝幂等性和库存预占合理性的问题。你得保证同⼀个⽤户提交多次，不会创建⼀\n堆待⽀付订单，不然库存很快就被占光了。\n⼀般做法是结合“唯⼀标识 + 状态控制”来拦截重复请求。⽐如⽤户点击下单时，前端带上⼀个由客户端⽣成的 幂等\n令牌（idempotent token），这个 token ⼀次有效。后端收到请求先校验 token 是否已使⽤，如果已经⽤过直接返回\n上次结果。\n1） ⽤户发起下单前，先向服务端申请⼀个 token 2） 下单请求携带该 token，⽹关或订单服务做前置校验 3） 校验通\n过后处理业务，订单创建成功后将 token 标记为已使⽤（可⽤ Redis 缓存，TTL 对⻬订单超时时间） 4） 同⼀ token\n再次提交，直接返回原始订单信息，不⾛创建逻辑\n库存这块要配合做预占隔离。订单创建时调⽤库存服务锁定库存，⽽不是直接扣减。可以⽤ Redis 或数据库⾏锁标\n记“预占状态”，超时未⽀付⾃动释放。\n代码上简单说就是：\nString result = redisTemplate.opsForValue().getAndSet(\"idempotent:\" + token,\norderId);\nif (result != null) {\nreturn buildResponse(result); // 已存在，直接返回原订单\n}\n典型场景像电商系统⾥⽤ Seata 的 AT 模式做分布式事务，库存预占作为其中⼀个分⽀，回滚时⾃动释放。或者⾃⼰\n基于消息队列实现延迟释放，⽐如 RabbitMQ 死信队列、RocketMQ 延时消息触发超时关单。\n整个链路要短且快，token 校验压根不经过主业务逻辑，属于前置过滤器级别的操作，这样才能扛住刷单流量。"
+    },
+    {
+      "id": "chapter-b43e8m-31",
+      "title": "微服务中远程调⽤的超时时间应该设置为多少合适？",
+      "body": "微服务的超时时间没有统⼀标准，得根据具体业务场景来定。⼀般内部服务之间的调⽤，响应在 100ms 内算正常，超\n时时间设为 500ms 到 2s ⽐较常⻅。如果是涉及复杂计算、批量处理或外部依赖（⽐如调第三⽅⽀付），可能需要 5s\n甚⾄更⻓。\n关键点在于不能⽆限等待。客户端必须设置 connect timeout 和 read timeout，避免线程被⻓时间占⽤。⽐如⽤\nOpenFeign 时：\n@FeignClient(name = \"order-service\", configuration = FeignConfig.class)\npublic interface OrderClient {\n@GetMapping(\"/orders/{id}\")\nOrder getOrder(@PathVariable(\"id\") String orderId);\n}\n// 配置超时\npublic class FeignConfig {\n@Bean\npublic Request.Options options() {\nreturn new Request.Options(\nDuration.ofMillis(1000), // connect timeout\nDuration.ofMillis(2000) // read timeout\n);\n}\n}\n还要考虑链路叠加问题。A 调 B，B ⼜调 C，如果每层都设 2s 超时，整体可能卡住好⼏秒。这时候得做超时逐层递\n减，⽐如⼊⼝设 2s，下游调⽤留 1.5s，给⾃⾝处理留点缓冲。\n另外，配合熔断器像 Sentinel 或 Hystrix 使⽤效果更好。短时间⼤量请求超时，直接熔断，防⽌雪崩。⽐如 Sentinel\n可以按 RT（响应时间）规则触发降级。\n最后，上线后⼀定要监控实际耗时分布。通过 Prometheus + Grafana 看 P99、P999 延迟，再反过来调整超时阈值，\n别靠猜。"
+    },
+    {
+      "id": "chapter-b43e8m-32",
+      "title": "1000 个任务，每个任务 0.1s，最⼤响应时间 1s，线程池参数怎么设置？",
+      "body": "这类问题其实是在考察你对线程池设计背后权衡的理解，不是背公式。\n1）先算总⼯作量：1000 个任务 × 0.1s = 100 秒的 CPU ⼯作量。这些任务如果串⾏执⾏要 100s，但我们有最⼤响应\n时间 1s 的约束。\n2）响应时间卡在 1s，每个任务最⻓ 0.1s，意味着 最多容忍队列积压 9 个任务（0.9s 等待 + 0.1s 执⾏）。再多就超时\n了。\n3）为了 1s 内处理完所有请求，最理想是让这 1000 个任务在 1s 内并⾏跑完。需要的并发数 ≈ 1000 × 0.1 / 1 = 100\n个线程。也就是说，核⼼线程数设为 100 左右⽐较合理。\n4）队列不能太⼤，否则会堆积导致超时。⽤ SynchronousQueue 最合适，不存储任务，直接交给线程，搞不定就\n新建或拒绝。\n5）拒绝策略建议⽤ AbortPolicy ，直接抛异常，外部可以降级或熔断，⽐如结合 Sentinel 控制⼊⼝流量。\n代码上⻓这样：\nnew ThreadPoolExecutor(\n100, 200,\n60L, TimeUnit.SECONDS,\nnew SynchronousQueue<>(),\nnew ThreadPoolExecutor.AbortPolicy()\n);\n注意最⼤线程数别设太⾼，防⽌系统被瞬间打垮。如果任务是 IO 密集型，⽐如调远程服务，那线程可以多⼀点；但这\n⾥是纯计算 0.1s，更偏向 CPU 密集，所以线程数不宜远超 CPU 核数太多。\n最终还得压测验证，理论只是起点。\n有⼀张表⾥⾯有三个字段，分别是（id，开始时间，结束时间），表中数据量为 5000W，如何统计流"
+    },
+    {
+      "id": "chapter-b43e8m-33",
+      "title": "量最⼤的时候有多少条数据？",
+      "body": "流量最⼤的时刻，其实就是所有时间段中重叠最多的那个点。直接遍历 5000W 条记录的每个时间点去统计，肯定搞不\n定，时间和内存都扛不住。\n正确思路是把“时间段”拆成“事件点”，⽤扫描线算法（Sweep Line）。每条记录的开始时间看作 +1 事件，结束时\n间看作 -1 事件。把这些事件按时间排序，从左到右扫⼀遍，累加变化值，最⼤值就是峰值并发数。\n具体做法： 1）把每条记录拆成两个事件： {time: startTime, delta: +1} 和 {time: endTime, delta:\n-1} 2）按 time 排序，如果时间相同，结束事件优先，避免把刚好接续的时间算成重叠 3）顺序扫描，维护⼀个计数\n器，遇到 +1 加⼀，-1 减⼀，记录过程中的最⼤值\n代码核⼼逻辑：\nList<Event> events = new ArrayList<>();\nfor (Record r : records) {\nevents.add(new Event(r.startTime, 1));\nevents.add(new Event(r.endTime, -1));\n}\nevents.sort((a, b) -> {\nif (a.time != b.time) return Long.compare(a.time, b.time);\nreturn Integer.compare(a.delta, b.delta); // 结束事件 -1 在前\n});\n数据量⼤可以分⽚处理。⽐如⽤ Spark 把所有事件拉过来做全局排序和扫描。或者先按⼩时分桶，找到可能出峰值的\n⼏个时间段再精细计算。\n整个过程时间复杂度是 O(n log n)，主要是排序开销。5000W 条数据在分布式环境下跑⼀次也就⼏分钟，能搞定。"
+    },
+    {
+      "id": "chapter-b43e8m-34",
+      "title": "针对⽀付宝最近出现的⼋折优惠事故，说说如何才能避免类似事件的发⽣？",
+      "body": "⽀付宝的⼋折优惠事故，本质上是配置变更引发的⽣产故障。这类问题不靠“⼈⾁审核”能兜住，得靠体系化的防护\n机制。\n1）所有关键参数必须⾛配置中⼼，⽐如 Apollo 或 Nacos，禁⽌硬编码。配置变更要有审计⽇志，谁改的、什么时候\n改的、改前改后值是什么，全部留痕。\n2）加多级审批和熔断策略。像优惠这种直接影响资损的功能，配置⽣效前需要多⼈复核，甚⾄⾃动触发⻛控校验。⽐\n如折扣低于 85 折，系统直接拦截并告警。\n3）灰度发布不可少。新配置先推给 1% ⽤户，跑通订单链路，监控⽆异常再逐步放量。Zookeeper 不适合做实时配置\n推送，优先选⽀持监听回调的中间件。\n4）核⼼业务要有反向校验能⼒。下单时服务端不仅要读取优惠规则，还得判断当前优惠⼒度是否在合理区间，超出阈\n值直接拒绝，⽽不是盲接执⾏。\n说⽩了，不能把业务安全压在⼀个操作员不犯错上。系统得有⾃保能⼒，变更只是输⼊，最终是否⽣效得由⼀整套流\n程说了算。"
+    },
+    {
+      "id": "chapter-b43e8m-35",
+      "title": "接⼝变慢了应该如何排查？导致接⼝变慢的原因有哪些？",
+      "body": "接⼝变慢不是单⼀问题，是系统某个环节亮了红灯。排查得从链路⼀层层看，原因基本逃不开这四类：应⽤代码、外\n部依赖、中间件瓶颈、基础设施。\n1）先看监控⼤盘，⽐如 SkyWalking 或 Prometheus，定位是哪个服务、哪个接⼝、甚⾄哪⼀⾏代码耗时突增。如果\n发现数据库调⽤占了 80% 时间，那问题⼤概率在 SQL 慢查询。加个索引可能就解决了。\n2）外部依赖很常⻅，⽐如调第三⽅ HTTP 接⼝卡住。Feign 或 RestTemplate 默认超时不设，⼀但对⽅抖动，线程池\n打满，整个应⽤就堵死。这类要配好超时和熔断，Hystrix 或 Sentinel 都能搞。\n3）缓存击穿也容易拖垮接⼝。Redis 挂了或 key 过期瞬间，⼤量请求直奔数据库。压测过就知道，MySQL 扛不住这种\n突发读流量。⼀般⽤空值缓存 + 本地缓存兜底。\n4）JVM ⽼年代频繁 GC 也会导致接⼝⽑刺。通过 jstat -gc 或 Arthas 查看 GC ⽇志，如果 Full GC 间隔⼩于 10 分\n钟，就得查内存泄漏。Arthas 的 trace 命令能定位到具体⽅法耗时。\n别⼀上来就查代码。先看全局指标：CPU、RT、QPS、错误率。四个⾥有两个异常飙升，再往下钻。⼯具链得配⻬，\n不然就是盲⼈摸象。\n编写⼀段代码，使得这段代码必定会产⽣死锁，不能使⽤Thread.sleep()\n死锁的产⽣需要四个条件同时满⾜：互斥、占有并等待、不可抢占、循环等待。我们只要设计⼀个程序，让两个或多\n个线程以相反顺序持有和请求两个锁，就能稳定触发。\n最简单的办法是创建两个对象作为锁资源，两个线程分别先抢对⽅刚释放的锁，形成环路依赖。\nObject lockA = new Object();\nObject lockB = new Object();\nnew Thread(() -> {\nsynchronized (lockA) {\nSystem.out.println(\"线程1拿到lockA，准备拿lockB\");\nsynchronized (lockB) {\nSystem.out.println(\"线程1拿到lockB\");\n}\n}\n}).start();\nnew Thread(() -> {\nsynchronized (lockB) {\nSystem.out.println(\"线程2拿到lockB，准备拿lockA\");\nsynchronized (lockA) {\nSystem.out.println(\"线程2拿到lockA\");\n}\n}\n}).start();\n1）线程1先拿到lockA，尝试获取lockB\n2）线程2此时已持有lockB，正等待lockA\n3）线程1拿不到lockB，线程2拿不到lockA，双⽅卡住\n4）JVM不会主动⼲预这种等待，死锁就此发⽣\n实际项⽬⾥，Spring 的事务代理或 Dubbo 的同步调⽤如果涉及嵌套远程服务+本地锁，也容易⽆意中搞出类似问题。\n排查时得靠 jstack 看到\"Found one Java-level deadlock\"提⽰。"
+    },
+    {
+      "id": "chapter-b43e8m-36",
+      "title": "在 Java 中，不使⽤锁如何实现⼀个线程安全的单例？",
+      "body": "最稳的写法是静态内部类，也叫“懒加载登记式”。类加载的时候不初始化实例，只有第⼀次调⽤ getInstance()\n时才会触发内部类加载，从⽽创建实例。JVM 保证类加载过程的线程安全，天然规避了多线程问题。\npublic class Singleton {\nprivate Singleton() {}\nprivate static class Holder {\nstatic final Singleton INSTANCE = new Singleton();\n}\npublic static Singleton getInstance() {\nreturn Holder.INSTANCE;\n}\n}\n还有⼀种是枚举，Effective Java ⾥推荐的。枚举实例的创建默认就是线程安全的，⽽且防反射、防序列化破坏，代码\n还短。\npublic enum Singleton {\nINSTANCE;\n}\n饿汉式也⾏，但得在类加载时就创建，可能浪费资源。如果单例占⽤⼤、启动慢，会影响应⽤初始化时间。\n有⼈提双重检查锁（DCL），但得配合 volatile ，不然有对象未完全构造完成就被读到的⻛险。JDK 1.5 之前 DCL\n是有问题的，之后靠 volatile 的禁⽌指令重排序才修掉。\n⾄于 CAS ⾃旋？能做，但属于杀鸡⽤⽜⼑。像 AtomicReference 配合循环，适合复杂场景，单例这种⼀次性的没\n必要，反⽽增加复杂度。\n总结：优先静态内部类，追求极致安全选枚举。别折腾锁，也别⾃⼰造 DCL 轮⼦。"
+    },
+    {
+      "id": "chapter-b43e8m-37",
+      "title": "如果项⽬需要你实现敏感词过滤功能，如何实现？",
+      "body": "敏感词过滤看似简单，但真要搞稳定，得考虑性能、维护性和准确性。直接上正则替换是初级做法，数据⼀多就卡\n死。\n1）最核⼼的是匹配算法。Trie 树（字典树）是这类场景的标配，把所有敏感词构建成树形结构，⽂本只需遍历⼀遍就\n能完成全部匹配，时间复杂度接近 O(n)。⽐如 10万 个敏感词，也能在毫秒级完成匹配。\n2）⼯程落地时别⾃⼰从头写。直接⽤开源库更靠谱，像 java-dump-filter 或 sensitive-word 这类基于\nDFA（确定有限状态机）优化的库，⽀持热更新词库、模糊匹配（如“和”谐“⾳”），还能插 Redis 做动态管理。\n3）⾼并发下别让词库拖后腿。把 Trie 树结构缓存在本地内存，配合定时任务拉取最新词库，避免每次查数据库。如果\n⽤ Spring Boot，可以封装成⾃动刷新的 Bean。\n4）实际处理策略要灵活。有些场景需要替换成 *** ，有些要拦截请求，还有些只是打标记⾛审核流。定义好处理器\n接⼝，按业务分流：\npublic interface SensitiveHandler {\nvoid handle(String text, List<String> matchedWords);\n}\n5）别忘了特殊 case。中⽂分词歧义、“f**k”这类变形、中英⽂混合，单纯靠字⾯匹配会漏。进阶⽅案可结合 NLP 模\n型做语义判断，但成本⾼，⼀般⽤正则预处理 + ⽩名单绕过即可。\n要不要配规则引擎？除⾮策略特别复杂，否则压根不必要。Spring + ⾃研⼯具类完全能扛住⽇常需求。"
+    },
+    {
+      "id": "chapter-b43e8m-38",
+      "title": "如果现在有 500G 数据需要排序，但是你只有 4G 内存，如何实现？",
+      "body": "外排序的核⼼是归并排序和分治思想。内存装不下全部数据，就得把⼤⽂件拆成能放进内存的⼩块，逐个处理。\n1）先把 500G ⽂件切分成多个 4G 左右的⼩⽂件，⽐如切成 125 个⼩⽂件。 2）每个⼩⽂件读进内存，⽤快排或归并\n排好序，再写回磁盘。这时候每个⼩⽂件内部有序。 3）然后开启多路归并，把这 125 个有序⼩⽂件当成输⼊源，每\n次从各个⽂件读⼀部分数据到内存缓冲区，⽤最⼩堆维护当前最⼩值，不断选出全局最⼩写⼊最终⽂件。\n举个例⼦，像 Hadoop 的 MapReduce 排序就是这么⼲的。Map 阶段本地排序，Reduce 阶段做多路归并合并所有分\n区数据。\n代码上不⽤⾃⼰实现底层，但得明⽩流程：\n// 模拟多路归并中的⽐较单元\nclass Element {\nint value;\nint fileIndex; // 来⾃哪个⼩⽂件\n}\n整个过程磁盘 IO 是瓶颈，所以缓冲区管理很关键。可以加⼤读写缓冲，减少系统调⽤次数。\n其实现代⼤数据系统都封装好了这套逻辑，但⾯试官想听的是你能不能把 分⽽治之 和 外部排序 这两个点说透。"
+    },
+    {
+      "id": "chapter-b43e8m-39",
+      "title": "项⽬上现在需要存储 IP 地址，数据库应该⽤什么类型来存储？",
+      "body": "IP 地址存储其实分两种情况，⼀种是 IPv4，⼀种是 IPv6。别直接上 varchar(15) 或 varchar(39) 存⽂本，虽然能⽤但\n不是最优解。\nMySQL ⾥有 INET_ATON 和 INET_NTOA 这两个函数，可以把 IPv4 字符串转成⽆符号整数存。⽐如 '192.168.1.1' 转\n成 3232235777，字段类型⽤ INT UNSIGNED 就⾏，占 4 字节，查询也快，索引效率⾼。\nIPv6 ⻓度更⻓，可以⽤ INET6_ATON / INET6_NTOA，对应字段类型得⽤ VARBINARY(16)，因为 IPv6 地址是 128\n位，正好 16 字节。这样不管是 v4 还是 v6，都能统⼀⽤⼆进制⽅式处理。\n实际项⽬⾥像 Nginx ⽇志分析系统或者⻛控系统，⽐如⽤ ClickHouse 做 IP 分析，⼈家原⽣就⽀持 IPv4 和 IPv6 类\n型，直接⽤就⾏。但在标准 MySQL ⾥就得靠函数转换。\n代码层⾯查的时候：\nSELECT INET_NTOA(ip_num) FROM user_log WHERE ip_num = INET_ATON('192.168.1.1');\n有个坑要注意：PHP 或 Java ⾥如果⽤ int 接 MySQL 的 INT UNSIGNED，可能溢出，得⽤ long 或 BigInteger 处理。\n总的来说，别存字符串，优先转整数或⼆进制存，省空间、提性能。"
+    },
+    {
+      "id": "chapter-b43e8m-40",
+      "title": "你说你项⽬上⽤了分布式锁，加锁后并发度不就降低了吗？",
+      "body": "分布式锁确实会引⼊串⾏化操作，但它的⽬标不是提升并发度，⽽是保证关键路径的数据⼀致性。你得先想清楚，哪\n些场景必须⽤锁来保护共享状态。\n⽐如在秒杀系统⾥，库存扣减就是典型的竞争点。Redisson 的 RLock 就是基于 Redis 的 SETNX 实现的可重⼊\n锁，加锁时设置过期时间防⽌死锁，解锁时通过 Lua 脚本保证原⼦性。\nRLock lock = redisson.getLock(\"stock_lock\");\nlock.lock(); // 默认30秒过期，⾃动续期\ntry {\n// 扣减库存，DB 或缓存操作\n} finally {\nlock.unlock();\n}\n这种设计下，并发度确实会下降，但这是为了防⽌超卖这种严重问题。实际中我们会尽量缩⼩锁的粒度，⽐如按商品\nID 分段加锁，⽽不是全局锁。像库存这种每秒⼏万请求的场景，通过分段锁 + 本地缓存计数，能把单点竞争降低到⼏\n百以内。\n另⼀个思路是⽤⽆锁⽅案替代。⽐如⽤ Redis 的 DECR 原⼦操作直接扣库存，压根不经过应⽤层锁。或者⽤ TCC、消\n息队列削峰填⾕，把强⼀致变成最终⼀致。\n所以关键在于权衡。数据⼀致性要求⾼的地⽅，宁愿牺牲⼀点吞吐也要上锁；能容忍弱⼀致的，就⽤原⼦操作或异步\n解耦。"
+    },
+    {
+      "id": "chapter-b43e8m-41",
+      "title": "会员表中有500万条会员数据，有什么⽅式可以对即将过期的会员提前7天进⾏提醒？",
+      "body": "定时扫描过期时间是常⻅做法，但500万数据量下直接全表扫会把数据库搞死。得⽤更聪明的办法。\n1）核⼼思路是减少每次扫描的数据集，别每次都查500万条。可以给会员表加个状态字段，⽐如\nremind_status ，标记是否已提醒。查询时只捞 expire_time 在未来7天内且未提醒的记录。\n2）索引必须建好， expire_time 字段上建B+树索引，这样范围查询快。配合 remind_status = 0 的条件，⾛\n索引过滤，实际扫描⾏数可能从百万级降到⼏千。\n3）任务调度⽤ xxl-job 或 Quartz，每天跑⼀次，查满⾜条件的数据。处理完⼀批就更新 remind_status ，避免重\n复通知。\n4）如果数据量再⼤，可以按分⽚处理。⽐如⽤⽤户ID取模分10张表，每天只处理其中1-2个分⽚的数据，把压⼒摊\n开。\n5）极端情况还能引⼊延迟队列。⽤户开通会员时，算出过期前7天的时间点，往 RocketMQ 延迟队列发⼀条消息。到\n点⾃动触发提醒，完全不⽤查库。不过要注意MQ不能丢消息，适合对准确性要求⾼的场景。\n其实⼤多数业务⽤⽅案1+2就够了，简单可控。延迟队列听着⾼级，运维成本也⾼，搞不定反⽽背锅。"
+    },
+    {
+      "id": "chapter-b43e8m-42",
+      "title": "调⽤第三⽅接⼝应注意哪些问题？",
+      "body": "调⽤第三⽅接⼝不是发个 HTTP 请求就完事，背后要考虑的点其实不少。最怕的就是对⽅服务⼀抖，你整个系统跟着\n挂。\n超时控制是第⼀道防线。很多开发者压根不设超时，等着对⽅返回，结果连接池被占满，⾃⼰先崩了。⼀般设置连接\n超时 13 秒，读取超时 510 秒⽐较合理。Spring Boot ⾥⽤ RestTemplate 或 WebClient 都得⼿动配。\n1）重试机制不能滥⽤。⽹络抖动可以重试 2~3 次，但要加退避策略，⽐如第⼀次等 1 秒，第⼆次 2 秒。像⽀付类接⼝\n这种带副作⽤的操作，绝对不能⾃动重试，容易重复扣款。\n2）熔断降级得跟上。Hystrix 虽然停更了，但 Alibaba Sentinel 或 resilience4j 都能做。⽐如错误率超过 50% 就直接\n熔断⼏分钟，让请求⾛本地缓存或默认值，别把压⼒传给下游。\n数据安全也得注意。敏感字段⽐如 token、⽤户 ID，尽量⾛ HTTPS。有些⽼系统还要求放 header ⾥传 secret key，\n记得别打⽇志，否则泄露了算事故。\n幂等性设计要看场景。如果你是在订单创建后回调第三⽅物流，那得⾃⼰记录状态，避免重复触发。可以⽤ Redis 存\n个唯⼀任务 ID，10 分钟内重复来就直接忽略。\n最后是监控和告警。每个外部调⽤都要打埋点，统计成功率、P95 耗时。Prometheus + Grafana 配个看板，再结合\nAlertManager 发钉钉通知，出问题能第⼀时间感知。"
+    },
+    {
+      "id": "chapter-b43e8m-43",
+      "title": "让你设计⼀个购物⻋功能，怎么设计？",
+      "body": "购物⻋功能看着简单，其实要考虑的点不少，尤其是⾼并发和⼀致性问题。\n先说存储选型。⽤户未登录时⽤ LocalStorage 或 Cookie 存，体验顺滑，但换设备就丢。⼀登录，就得把本地数据同\n步到服务端。服务端⼀般存 Redis，key ⽤ cart:userId ，value ⽤ hash 结构，field 是商品 ID，value 是数量和\n⼀些扩展信息。Redis 操作快，撑个⼏万 QPS 压⼒不⼤。\n加减商品得防超卖。⽐如库存只有 10 件，你不能让 cart 加到 11。这个校验放在「下单时」做更合理，购物⻋本⾝允\n许临时多加，否则每次操作都查库存，系统早崩了。但数量为负？绝对不⾏，代码⾥直接卡住。\n合并场景要处理。⽤户先加了商品 A 到本地购物⻋，登录后要和服务器上的记录合并，相同商品数量叠加，别覆盖。\n接⼝设计⼏个核⼼就⾏：\nGET /cart ：拉列表\nPOST /cart ：增删改⼀条记录\nDELETE /cart/{itemId} ：删\n性能⽅⾯，读多写少，可以考虑本地缓存⼀层，但 TTL 别设太⻓，避免和促销活动对不上。\n重点其实是状态同步和边界控制，别在购物⻋上搞复杂事务，脏活累活留给订单系统去扛。"
+    },
+    {
+      "id": "chapter-b43e8m-44",
+      "title": "系统每天晚上都会有⼀⼩时左右的时间瘫痪，你觉得可能的原因是什么？有遇到过这样的情况吗？",
+      "body": "这种问题在⽣产环境其实挺典型的，⼀般先别急着猜具体原因，得从时间规律和系统⾏为⼊⼿。每天固定时段瘫痪⼀\n⼩时，基本可以锁定是周期性任务冲击或者资源耗尽型故障。\n1）⾸先看是不是有定时批处理任务，⽐如⽤ xxl-job 或 Quartz 调度的夜间数据同步、报表⽣成、缓存预热这类操作。\n如果这些任务突然变重，⽐如数据量从 100 万涨到 1 亿，⼜没做分⽚，很容易把 CPU 打满、数据库连接池耗光，甚⾄\n引发雪崩。\n2）再查系统资源⽔位。有没有可能是 JVM Full GC 频繁？⽐如⽼年代堆积了⼤量对象，每晚触发⼀次⻓时间 GC，应\n⽤停顿⼏⼗秒到⼏分钟，看起来就像瘫痪。⽤ jstat -gc 或 APM ⼯具看⼀下 GC ⽇志就能确认。\n3）⽹络或依赖组件也有坑。⽐如每晚 2 点⽇志归档，NFS 挂载点卡住，导致所有写⽇志的线程阻塞，整个请求链路堵\n死。或者定时调⽤下游服务，对⽅限流了，重试机制⼜没控制好，线程池被耗尽。\n代码上可以加个简单的防护：\n// 定时任务加熔断和超时\n@Scheduled(cron = \"0 0 2 * * ?\")\npublic void safeBatchJob() {\nif (circuitBreaker.isOpen()) return;\ntry {\nFuture<?> future = executor.submit(batchTask);\nfuture.get(10, TimeUnit.MINUTES); // 控制执⾏时间\n} catch (TimeoutException e) {\ncircuitBreaker.trip();\n}\n}\n常⻅于传统⾦融、电商系统的夜间跑批场景，本质是缺乏资源隔离和流量治理。建议把重任务迁到独⽴集群，或者⽤\nxxl-job 的分⽚⼴播能⼒拆解压⼒。"
+    },
+    {
+      "id": "chapter-b43e8m-45",
+      "title": "如果要实现⼀个抢红包的功能，红包⾦额是如何计算的？",
+      "body": "抢红包⾦额的分配，关键在于保证总额不变的同时，让每个⽤户抢到的⾦额随机且合理。常⻅的有两种算法：线段切\n割法和⼆倍均值法。\n1）线段切割法\n把总⾦额想象成⼀根绳⼦，抢红包的⼈就是在这根绳⼦上随机切⼏⼑，每⼀段就是⼀个⼈抢到的⾦额。⽐如 100 元发\n给 10 个⼈，就在 [0,100] 区间⾥随机选 9 个点，排序后计算相邻间距。这种⽅式能保证所有⼈⾦额加起来正好是总\n额，⽽且每个⼈理论上有均等的机会拿到⼤额或⼩额。\n2）⼆倍均值法（也叫期望值控制法）\n每次抢的时候，当前可抢⾦额的上限是剩余⼈均⾦额的 2 倍。⽐如还剩 50 元、8 个⼈没抢，那下⼀个⼈最多能抢到\n(50 / 8) * 2 = 12.5 元，再在这个范围内随机。这样既能保持随机性，⼜不会出现前⾯抢太多后⾯不够分，或者最后⼏\n个⼈只能抢到⼀分钱的情况。\n代码上其实很简单，核⼼就是控制随机范围：\nRandom random = new Random();\ndouble leftAmount = total;\nfor (int i = 0; i < count - 1; i++) {\ndouble max = leftAmount / (count - i) * 2;\ndouble amount = Math.max(0.01, random.nextDouble() * max);\n// 分配⾦额...\nleftAmount -= amount;\n}\n// 最后⼀⼈拿完剩余\n微信早期⽤的是线段切割，后来优化为改进版的期望控制策略，兼顾公平和体验。实际系统中还会结合 Redis + Lua 保\n证原⼦性，防⽌超发。"
+    },
+    {
+      "id": "chapter-b43e8m-46",
+      "title": "线上 CPU Load 飙⾼如何排查？",
+      "body": "先⽤ top 命令看整体 CPU 使⽤情况，重点关注 load average 和占⽤最⾼的进程。把问题进程的 PID 记下来，下⼀\n步深⼊分析。\n⽤ top -H -p <PID> 查看该进程下所有线程，按 CPU 使⽤率排序，找出最耗资源的线程。记下线程 ID，转成 16\n进制（⽐如 printf \"%x\\n\" <TID> ）。\n接着⽤ jstack <PID> > jstack.log 抓线程栈，搜索刚才的 16 进制线程 ID，定位到具体的 Java 线程状态和调\n⽤栈。常⻅罪魁祸⾸是死循环、频繁 GC、锁竞争或者正则匹配这种 CPU 密集操作。\n如果是 频繁 Full GC 导致的负载⾼，配合 jstat -gcutil <PID> 1000 观察 GC 频率和耗时。再⽤ jmap -\nhisto:live <PID> 或⽣成堆 dump 分析内存泄漏点。\n代码⾥常⻅的坑⽐如：⽤ while(true) 没有 sleep ，或者⽤ String.replaceAll ⾛了正则引擎，正则表达\n式写得不好容易引发回溯爆炸，像 (a+)+$ 这种输⼊恶意字符串能直接打满 CPU。\n线上别乱执⾏ jmap 全量 dump，可能触发⻓时间 STW，服务直接不可⽤。优先⽤ jcmd <PID>\nVM.native_memory 或 async-profiler 这类低开销⼯具。"
+    },
+    {
+      "id": "chapter-b43e8m-47",
+      "title": "现在有 40 亿个 QQ 号，给你 1G 的内存，如何实现去重？",
+      "body": "40亿个QQ号去重，内存只有1G，直接⽤HashSet肯定搞不定。⼀个int是4字节，40亿就是16GB数据，远远超过可⽤\n内存。\n这时候得换思路，布隆过滤器就派上⽤场了。它⽤很⼩的空间判断元素是否存在，允许少量误判（⽐如把不存在的当\n成存在），但不会漏判。\n我们来算笔账：1G内存是85亿bit。如果想存40亿个QQ号，每个元素分配约2.1个bit。查表可知，当哈希函数个数为2\n时，误判率⼤概在⼏%左右，能接受。\n布隆过滤器底层就是⼀个⼤位数组 + 多个哈希函数。每次添加时，算出多个位置并置1；查询时所有位都是1才认为存\n在。\n// 伪代码⽰意\nclass BloomFilter {\nprivate BitSet bits;\nprivate int[] hashSeeds;\npublic void add(long qq) {\nfor (int seed : hashSeeds) {\nint index = hash(qq, seed);\nbits.set(index);\n}\n}\npublic boolean mightContain(long qq) {\nfor (int seed : hashSeeds) {\nint index = hash(qq, seed);\nif (!bits.get(index)) return false;\n}\nreturn true; // 可能存在\n}\n}\n实际可以⽤Redis的 RedisBloom 模块，或者Google Guava的BloomFilter实现。\n整个过程不需要把原始数据全放内存，压根不经过磁盘排序，效率⾼得多。不过最终精确去重还得结合外部存储做⼆\n次验证。"
+    },
+    {
+      "id": "chapter-b43e8m-48",
+      "title": "MySQL ⾥有 2000w 数据，Redis 中只存 20w 的数据，如何保证 Redis 中的数据都是热点数据?",
+      "body": "这个问题其实在考察缓存淘汰策略和热点数据识别的结合机制。Redis 本⾝不会⾃动知道哪些是热点数据，得靠合理的\n过期策略和访问模式来驱动。\n1）设置合理的 TTL 过期时间\n给 Redis ⾥的数据设置⼀个相对短的过期时间，⽐如 5 到 10 分钟。这样只有被频繁访问的数据才会在过期前被不断续\n命，不常访问的⾃然就被淘汰了。\n2）配合 LFU 淘汰策略\nRedis 4.0 之后⽀持 LFU（Least Frequently Used）模式，⽐起 LRU 更适合识别“⾼频访问”的数据。可以配置\nmaxmemory-policy 为 volatile-lfu 或 allkeys-lfu ，让访问频率⾼的 key 更容易留下来。\n3）主动预热 + 延迟双删\n上线前把已知的热⻔数据提前加载进 Redis，⽐如通过⽇志分析出过去 24 ⼩时访问最多的 20w 商品，⽤脚本导⼊。后\n续靠实时访问维持热度。\n4）监控访问频次，动态调整\n可以⽤旁路统计模块，⽐如⽤ Flink 实时分析业务⽇志，定期把访问 Top N 的 key 写回 Redis，同时淘汰低频 key。像\n微博热搜榜这种场景，就是靠实时计算驱动缓存更新。\n代码上很简单，核⼼是读操作的封装：\nString data = redis.get(key);\nif (data == null) {\ndata = db.query(key);\nredis.setex(key, 300, data); // 5分钟过期\n}\n整个过程其实是“TTL + 访问驱动 + 淘汰策略”三者配合的结果，压根不靠⼈⼯指定，⽽是让系统⾃⼰跑出热点。"
+    },
+    {
+      "id": "chapter-b43e8m-49",
+      "title": "系统上线后，发现某个接⼝响应很慢，你如何定位可能的原因，以及对应的解决思路？",
+      "body": "接⼝变慢不是单⼀问题，得从链路⼀层层往下摸。先看是不是外部流量突增，⽐如被刷了，这种情况加个限流就⾏，\n像⽤ Sentinel 或者 Hystrix 挡住异常请求。\n1）先看监控⼤盘，CPU、内存、GC 频率有没有异常。如果 GC 太频繁，可能堆内存不够或者有对象泄漏，jstat 和\njmap 抓⼀下看看。线程数飙⾼的话，⽤ jstack 看是不是线程卡在某个⽅法上，⽐如数据库查询没索引，死锁，或者远\n程调⽤超时没降级。\n2）接着查依赖服务。你的接⼝可能调了下游的 HTTP 或 RPC，对⽅⼀抖你就跟着抖。⽤ SkyWalking 或 Prometheus\n查调⽤链，看耗时是不是集中在某⼀个远程调⽤上。如果是，得和对⽅对⻬ SLA，同时你这边要做超时控制和熔断。\n3）数据库也是重灾区。慢查询⽇志打开看看，有没有全表扫描。执⾏计划⾥ type 是 ALL 就得优化，加索引或者改写\nSQL。连接池也得盯紧，HikariCP 的 maxPoolSize 别设太⼤，不然 DB 压⼒扛不住，⼀般 20-50 ⾜够。\n4）缓存穿透、雪崩也会导致 DB 被打满。⽐如⼤量请求查不存在的 key，Redis 没命中直接压到数据库。布隆过滤器\n挡⼀下⾮法 key，热点 key 加本地缓存，⽐如 Caffeine。\n最后别忘了应⽤本⾝的问题。⽐如循环⾥发 SQL，或者⽤了 synchronized 锁整块逻辑，QPS 上去就卡死。代码\nreview + APM ⼯具能快速定位这类低级错误。"
+    },
+    {
+      "id": "chapter-b43e8m-50",
+      "title": "现在⼿头上有⼀个单体项⽬，系统的整体 QPS 到了 1 万了，要微服务化拆分吗？",
+      "body": "单体应⽤能不能扛住 1 万 QPS，关键看它⼲了啥。如果是简单的 CRUD，加个缓存、数据库读写分离，垂直拆分⼀下\nweb 和 db 层，很可能就扛住了。很多公司⼏⼗万 QPS 的流量，早期靠优化单体 + CDN + 缓存 + 异步化撑了好⼏年。\n微服务拆分不是为了应对 QPS，⽽是为了解耦业务、提升迭代效率。当你发现团队协作开始打架，改⼀个功能要⼗⼏\n个⼈联调，发布周期越来越⻓，这时候才真正需要拆。\n盲⽬拆分反⽽会引⼊新问题。服务⼀多，⽹络调⽤复杂度指数级上升，得⽴刻上链路追踪（⽐如 SkyWalking）、配置\n中⼼（Nacos）、服务治理（Sentinel），还有分布式事务的坑。这些中间件本⾝就要投⼊维护成本。\n真要拆，建议先做 逻辑拆分：把代码按业务域划成模块，但还部署在⼀个进程⾥。通过包隔离和依赖管控，提前暴露\n调⽤关系，等设计清晰了再物理拆。\n另外，1 万 QPS 如果集中在某个热点数据上，⽐如秒杀场景，那更该做的可能是本地缓存 + 分布式锁 + 热点探测，⽽\n不是拆微服务。像阿⾥早期“聚⽯塔”架构，就是靠单体极致优化扛下来的。\n⼀句话：性能瓶颈优先⽤缓存、异步、读写分离解决，架构腐化才⽤微服务解耦。"
+    },
+    {
+      "id": "chapter-b43e8m-51",
+      "title": "横跨⼗⼏个分布式服务的慢请求要如何排查？",
+      "body": "排查横跨多个服务的慢请求，关键在于链路追踪和分段耗时分析。靠⽇志时间戳对⻬基本搞不定，尤其在调⽤深度\n⼤、异步任务多的场景下。\n1） 先确认是否具备完整的分布式追踪能⼒。像 SkyWalking、Pinpoint 或 Zipkin 这类⼯具必须提前接⼊，它们能⾃\n动⽣成 traceId 并透传到下游服务。没有这个底⼦，排查就是盲⼈摸象。\n2） 拿到慢请求的 traceId，在 UI 上直接查看全链路拓扑。重点看两个指标：每个 span 的耗时、是否存在串⾏等待或\n并⾏瓶颈。⽐如某个服务 A 调⽤ B 和 C，结果发现 C 耗时 800ms，B 才 50ms，那问题⼤概率出在 C 或其依赖⽅。\n3） 结合 metrics 和⽇志下钻。如果发现是数据库慢，就去查 MySQL 的 slow log；如果是 RPC 慢，检查 Dubbo 或\nSpring Cloud 的调⽤延迟监控。别忘了线程池满、连接池打满这些常⻅资源瓶颈。\n4） 特别注意异步场景的上下⽂透传。CompletableFuture、MQ 消费等容易断链，需要⼿动传递 traceId，否则追踪\n图会断裂。\n最终定位通常是某⼀个“⾼延迟节点”引发雪崩式影响。平时就得把 tracing + metrics + logging 三者打通，不然线上\n⼀出问题，根本扛不住排查压⼒。"
+    },
+    {
+      "id": "chapter-b43e8m-52",
+      "title": "项⽬⽤了 Redis 缓存来提升并发度，假设 Redis 挂了怎么办？",
+      "body": "系统设计⾥引⼊ Redis，图的就是⾼性能和⾼并发。但⼀旦 Redis 挂了，直接打到数据库的请求可能瞬间涨 10 倍以\n上，MySQL 根本扛不住。\n1）最基础的是加 降级开关。⽐如⽤ Apollo 或 Nacos 配置中⼼设个开关，Redis 异常时，让接⼝直接返回缓存默认值\n或⾛本地缓存（Caffeine），先把核⼼链路保住了。\n2）缓存穿透保护不能少。Redis 挂了之后，所有查缓存的请求都会穿透到底层 DB。这时候布隆过滤器压根没⽤，因\n为数据根本没地⽅加载。得靠请求合并或者信号量限流，控制打到 DB 的并发数，⽐如⽤ Semaphore 控制最多 50 个\n线程能查库。\n3）持久化策略也得提前想好。如果⽤了 AOF everysec，宕机最多丢 1 秒数据，重启后还能恢复。但如果是纯内存模\n式，⼀挂全丢，恢复时间更⻓。\n4）架构上，可以考虑多级缓存。⽐如本地缓存 + Redis 集群。Redis 宕机时，短时间还能靠本地缓存顶⼀阵⼦，特别\n是热点数据。\n别指望 Redis 永远在线，设计之初就要按“它随时会挂”来搞。抗住故障⽐追求性能更重要。"
+    },
+    {
+      "id": "chapter-b43e8m-53",
+      "title": "现在我让你把单体服务拆成多个微服务，这些服务之间如何⾃动发现彼此？具体原理是什么？",
+      "body": "服务拆成微服务后，最头疼的就是服务之间怎么找到对⽅。以前单体⾥⼀个⽅法调⽤的事，现在变成跨⽹络调⽤了，\nIP 和端⼝随时可能变，靠写死配置根本搞不定。\n核⼼是引⼊ 服务注册与发现 机制。每个微服务启动时，主动去注册中⼼报到，把⾃⼰的服务名、IP、端⼝、健康状态\n这些信息写进去。这个过程叫服务注册。\n别的服务想调⽤它，不去直接连 IP，⽽是先问注册中⼼：我要调⽤ order-service，现在哪个实例活着？注册中⼼返回\n可⽤的节点列表，调⽤⽅再⽤负载均衡策略选⼀个发请求。这就是服务发现。\n关键是得有⼼跳机制保活。注册中⼼不是静态存⼀下就完了，服务要定期发⼼跳证明⾃⼰还活着。超过⼀定时间没⼼\n跳，注册中⼼就把这个实例踢下线，避免别⼈调到宕机节点。\n常⻅实现像 Eureka、Consul、Nacos 都是⼲这活的。⽐如 Nacos，你加个依赖，配个地址，启动⾃动注册，其他服务\n⽤ @LoadBalanced 的 RestTemplate 或 Feign 直接按服务名调⽤，背后的发现和负载均衡全透明了。\n别忘了⽹络不是百分百可靠，所以客户端⼀般会缓存⼀份服务列表，就算注册中⼼挂了，还能靠本地缓存撑⼀阵⼦。"
+    },
+    {
+      "id": "chapter-b43e8m-54",
+      "title": "暂时先不考虑分库分表，如果单表的数据量很⼤，如何优化？",
+      "body": "单表数据量⼤，本质是查询和写⼊的性能会随着数据膨胀⽽急剧下降。优化得从存储结构、索引策略、SQL 设计这⼏\n个层⾯⼊⼿。\n1）索引设计要精准。避免全表扫描，核⼼是让查询⾛索引。但索引不是越多越好，每多⼀个索引，写⼊时就要多维护\n⼀棵 B+ 树。像 MySQL 的⼆级索引带主键回表，如果主键太⼤，回表成本就⾼，所以主键尽量⽤⾃增整型。\n2）SQL 要避免 select *，只查需要的字段，减少 IO 和⽹络传输。分⻚查询别⽤ limit 1000000, 10 ，这种偏移\n量⼤会导致 MySQL 扫描⼤量丢弃的数据。可以改成记录上次查询位置，⽤ where id > last_id limit 10 来\n翻⻚。\n3）⼤字段要拆出去。像⽤户表⾥放了个 text 存个⼈简介，这种字段会拖慢整表查询。应该单独建个扩展表，⽤主键关\n联，把⼤字段“拎出来”。\n4）冷热数据分离。⽐如订单表，最近 3 个⽉的查得多，⼀年前的基本不看了。可以把历史数据归档到另⼀个表，或者\n定期迁移到 Hive 这类⼤数据平台，主表只留热点数据。\n5）读写分离。写主库，读⾛从库，把压⼒分散开。像 MySQL 主从同步 + ShardingSphere 读写路由，能有效分担查\n询压⼒。\n其实很多问题在数据量到百万⾏之前都看不出来，到了千万级就得动真格了。压根不经过规划的表结构，后期搞不\n定。"
+    },
+    {
+      "id": "chapter-b43e8m-55",
+      "title": "Java 应⽤的内存持续性增⻓，但是监控显⽰堆内存没有什么变化，可能的原因有哪些？",
+      "body": "这种情况其实挺典型的，堆内存没涨，但整个进程的内存⼀直在涨，问题⼤概率出在堆外内存或者直接内存上。\n1） 最常⻅的就是 DirectByteBuffer 的滥⽤。NIO ⽤得多的应⽤，⽐如 Netty、RocketMQ 这些，频繁申请堆外内存\n做⽹络传输，如果没控制好⼤⼩或回收不及时，Direct Memory 就会持续增⻓。虽然它不受 GC 直接管理，但会在 Old\nGC 或 Full GC 时触发释放，但如果 GC 不频繁，那这部分内存就⼀直占着。\n2） JNI 调⽤或者本地库导致的内存泄漏。⽐如⽤了某些 native 的压缩库、图像处理库，它们在 C/C++ 层 malloc 了内\n存但没 free，Java 的监控压根看不到这部分。\n3） 元空间（Metaspace）膨胀。动态⽣成类太多，⽐如⼤量使⽤ CGLIB、ASM、Groovy 脚本，每个类信息都存在\nMetaspace，虽然默认⽆上限，但操作系统内存是有限的。可以加 -XX:MaxMetaspaceSize 控⼀下。\n4） 线程导致的内存上涨。每个线程栈默认 1M（-Xss 控制），如果线程数飙到上千，光栈内存就能吃掉⼏个 G。常⻅\n于线程池配置不合理，⽐如⽤ Executors.newCachedThreadPool() ⼜不做限制。\n5） 内存映射⽂件（MappedByteBuffer）也可能搞事情。⽤ FileChannel.map() 映射⼤⽂件后，这块内存不会\n轻易释放，⽽且算在虚拟内存⾥，top 看着很⾼，但 RSS 也可能跟着涨。\n代码⽰例注意点：\n// 避免频繁创建 DirectBuffer\nByteBuffer buffer = ByteBuffer.allocateDirect(1024 * 1024); // 每次都申请 1M 堆外\n// 应该复⽤或者⽤池\n排查建议：先⽤ pmap -x <pid> 看内存段分布，找增⻓的 anon 区；再⽤ Native Memory Tracking（NMT）打开\n看看 Java 各部分内存明细。"
+    },
+    {
+      "id": "chapter-b43e8m-56",
+      "title": "⽤ Bitmap 来存储 100 个⽤户 ID，但是这个 ID 的范围很⼤，此时会有什么问题？如何解决？",
+      "body": "ID 范围⼤但实际只存 100 个⽤户，直接⽤传统 Bitmap 会浪费严重。⽐如 ID 上到 10 亿，就得开 10 亿位的数组，哪怕\n只存 100 个，内存占⽤也是 GB 级，空间效率极低。\n问题本质是稀疏数据场景下，稠密存储结构不适⽤。这时候得换数据结构。\n⼀种解法是改⽤ Roaring Bitmap。它把⼤范围的整数拆成⾼ 16 位作为 key，低 16 位存在对应容器⾥。如果某个区间\n只有⼏个值，就⽤短数组存；密集了再切到 bitmap。这样既能压缩空间，⼜能保持位运算优势。\n⽐如你存 ID 为 [1, 100_0000, 200_0000]，传统 Bitmap 得开 200 万 bit 以上，⽽ Roaring 只存三个 key-value 对，每\n个值是个⼩容器，总内存可能就⼏ KB。\n代码上看，Java ⾥可以直接⽤ org.roaringbitmap.RoaringBitmap ：\nRoaringBitmap bitmap = RoaringBitmap.bitmapOf(1, 100_0000, 200_0000);\nboolean contains = bitmap.contains(100_0000); // true\n它在 Elasticsearch、Druid 这些系统⾥都⽤得很多，就是为了解决这种稀疏 ID 集合的⾼效存储和交并计算。\n1）ID 稀疏时避免⽤原⽣ Bitmap\n2）优先考虑 Roaring Bitmap 这类动态压缩结构\n3）注意它对连续 ID 更友好，极端稀疏时可结合跳表或哈希"
+    },
+    {
+      "id": "chapter-b43e8m-57",
+      "title": "当前有个本地操作 A，远程操作 B，我需要保证 A 和 B 事务的⼀致性，你会如何实现？",
+      "body": "本地事务和远程操作要保证⼀致性，本质上是分布式事务问题。单靠本地数据库的事务压根不经过远程服务，没法直\n接回滚。\n常⻅的做法是引⼊补偿机制或者使⽤最终⼀致性⽅案。TCC 是个典型解法，它分三步：Try 阶段先把 A 和 B 涉及的资\n源都预占住，⽐如扣库存加冻结标记；Confirm 阶段真正提交，把预占转正；如果中间出错就执⾏ Cancel，把预占释\n放掉。整个过程靠全局事务 ID 串联，状态机驱动。\n但 TCC 对业务侵⼊⼤，写起来费劲。另⼀种更轻量的⽅式是基于消息队列做可靠事件。⽐如你先在本地数据库写⼀条\n事务记录，包含操作 B 的待发消息，然后通过定时任务或 binlog 监听把这个消息发到 RocketMQ 或 Kafka。消费端接\n到后执⾏远程调⽤，成功则标记完成。失败就重试，直到成功为⽌。这样本地事务和消息发送是⼀体的，只要消息发\n出去了，最终⼀定能触发 B。\n1）要么接受短暂不⼀致，⽤消息队列推着⾛\n2）要么上 TCC 强⼀致，但开发和回滚逻辑复杂得多\n⼩公司搞不定 Seata 可以⾃⼰⽤数据库 + 消息表 + 扫描补发来实现，关键是幂等性必须做好，不然重复执⾏就炸了。"
+    },
+    {
+      "id": "chapter-b43e8m-58",
+      "title": "把单体项⽬进⾏了多机部署，多台服务器是如何共享⽤户登录信息的？",
+      "body": "⽤户登录信息本质上是服务端⽣成的会话状态，多机部署后，请求可能打到任意⼀台机器，如果状态只存在本地，就\n会出现“登录了却提⽰未登录”的问题。解决思路就是把会话状态从本地剥离，集中管理。\n1）最直接的办法是使⽤ Redis 做分布式会话存储。⽤户登录后，把 session 数据写⼊ Redis，后续请求通过 Cookie\n中的 sessionId 去 Redis 查找。这样任何⼀台服务器都能获取到登录状态。Spring Session + Redis 就是典型实现，应\n⽤服务器完全⽆状态。\n2）也可以⽤ JWT（JSON Web Token），把⽤户信息签在 token ⾥，客户端每次请求携带。服务端⽆须存储，通过验\n签就能识别⽤户。但 token ⼀旦签发⽆法中途撤销，适合对实时权限控制要求不⾼的场景。\n3）负载均衡层做 IP Hash 转发也能保证同⼀个客户端固定访问⼀台服务器，会话保留在内存就⾏。但这破坏了负载均\n衡的随机性，某台机器挂了会导致⼀批⽤户会话丢失，⼀般只作为临时⽅案。\n真正⽣产环境，尤其是微服务架构下，Redis 集中存储是主流选择，像淘宝、美团这种⼤流量系统都是这么扛住的。\n它既保证了⾼可⽤，⼜能配合过期策略⾃动清理⽆效会话，脏活累活都交给中间件处理。"
+    },
+    {
+      "id": "chapter-b43e8m-59",
+      "title": "⼀条 1s 请求的响应，怎么优化成 1ms？",
+      "body": "把 1 秒的请求压到 1 毫秒，本质是层层击破性能瓶颈，不能只靠单⼀⼿段。关键是从⽹络、计算、存储、架构四个层\n⾯系统性优化。\n1）⽹络层：能省则省\n跨机房 RTT ⼀般在 20~50ms，公⽹ HTTPS 握⼿要 3 次往返，光建连就⼏⼗毫秒。解决⽅案是接⼊ CDN 或边缘计算，\n⽐如⽤阿⾥云 EdgeRoutine 把静态内容推到离⽤户 10ms 内的节点。⻓连接复⽤、HTTP/2 多路复⽤也能减少频繁建\n连开销。\n2）计算层：别让 CPU 成短板\n应⽤代码⾥避免同步阻塞调⽤，⽐如⼀个 for 循环查数据库 10 次，改成批量查询或异步并⾏。Spring WebFlux +\nReactor 可以把吞吐从⼏百 QPS 提到⼏万。但要注意响应式编程的学习成本，不是所有场景都值得上。\n3）存储层：缓存为王\n数据库⼀次主从延迟可能就 1050ms，Redis 集群 P99 延迟通常在 12ms。⾼频读场景必须上多级缓存，⽐如本地\nCaffeine 缓存热点数据（访问速度 <100μs），穿透再⾛ Redis。写操作可考虑先写内存队列（如 Kafka），异步落库。\n4）架构层：预计算 + 服务治理\n像推荐系统这种复杂逻辑，提前⽤ Flink 做好特征预计算，接⼝直接读结果。同时做好限流（Sentinel）、降级、熔\n断，避免雪崩拖慢整体响应。"
+    },
+    {
+      "id": "chapter-b43e8m-60",
+      "title": "WebSocket 知道吗？如果让你设计⼀个 IM 协议，你会考虑什么？",
+      "body": "WebSocket 本质是 TCP 之上的全双⼯通信协议，和 HTTP ⼀样⾛ 80/443 端⼝，但握⼿之后连接⼀直开着，客户端和\n服务端都能随时发数据。这特别适合需要实时双向通信的场景，⽐如聊天、直播弹幕、在线协作⽂档。\n设计⼀个 IM 协议，光靠 WebSocket 连接还不够，得在它之上构建⼀整套消息体系。⾸先考虑消息可靠性，要⽀持\nACK 确认、重试机制，像微信⽤的 MMTP 就是基于⾃研协议保证不丢消息。其次要考虑消息顺序，同⼀个会话⾥的消\n息必须有序到达，可以给每条消息加 sequence ID，服务端做排序再投递。\n1）连接管理要做⼼跳保活，⼀般 30 秒⼀次，超时 3 次就认为断开\n2）消息类型要分清楚：单聊、群聊、系统通知，带上 type 字段区分\n3）离线消息通过⽤户状态 + 消息持久化解决，⽤户上线后拉取未读\n4）安全⽅⾯必须有鉴权，⽐如连接时带上 token，防⽌伪造⾝份\n代码上，服务端可以⽤ Netty 接 WebSocket，收到消息后封装成内部 Message 对象：\npublic class Message {\nString from;\nString to;\nString content;\nlong timestamp;\nint msgType;\n}\n然后交给消息队列（⽐如 Kafka）异步处理存储和路由，避免阻塞 IO 线程。\n整个架构要能⽔平扩展，⽹关⽆状态，消息存储按⽤户 ID 分⽚，这样才能扛住百万级并发。"
+    },
+    {
+      "id": "chapter-b43e8m-61",
+      "title": "现在让你负责⼀个核⼼系统，需要实现核⼼数据的缓存预热，如何做？",
+      "body": "缓存预热不是简单地把数据从数据库 load ⼀遍扔进 Redis 就完事，关键是要解决时机、范围、⼀致性这三个问题。\n1）时机上，⼀般在系统低峰期触发，⽐如凌晨发布后⾃动执⾏。可以⽤ Spring 的 @PostConstruct 或者结合 xxl-\njob 这类调度平台，在服务启动后异步加载。\n2）范围要精准，不可能全量加载。通常只加载⾼频访问的热点数据，⽐如电商⾥的爆款商品、⽤户中⼼的 TOP 1000\n⽤户信息。可以基于历史请求⽇志做离线分析，⽣成热点 key 列表，预热时只 load 这部分。\n3）数据⼀致性得兜底。预热完成后不能放任不管，后续⾛正常的读写穿透逻辑。写操作依然要更新 DB 并失效缓存，\n避免预热后⼜被脏数据覆盖。TTL 也要合理设置，防⽌⻓期不更新变成“僵⼫缓存”。\n代码上很简单，核⼼就是个批量加载过程：\nList<Data> hotData = dataMapper.selectByHotKeys(hotKeyList);\nhotData.forEach(d -> redis.set(d.getKey(), d, 3600));\n但真正难的是怎么确定哪些是 hot key。这块可以借助监控埋点 + Flink 实时计算热度，把结果存到配置中⼼，预热任\n务启动时先拉取最新热点清单。\n整个流程可以⽤⼀个简单的状态流转来描述："
+    },
+    {
+      "id": "chapter-b43e8m-62",
+      "title": "当客户端有重连机制，当服务意外宕机重新部署启动时，怎么避免流量洪峰？",
+      "body": "服务重启后瞬时流量打满，很容易把刚启动的服务直接⼲趴，尤其客户端有⾃动重连机制时更明显。⼤量客户端在同\n⼀时间发起连接和请求，形成“雪崩式”重连⻛暴。\n解决这个问题的关键不是让客户端不重连，⽽是控制重连的节奏和请求的放⾏时机。\n1）客户端做指数退避重连\n别⼀断就连，第⼀次等 1 秒，第⼆次 2 秒，第三次 4 秒，最多退到 30 秒。像 Netty 的 ExponentialBackOff 就能\n直接⽤。\n2）服务端启动后先不对外暴露\n⽐如在 Nacos/Eureka 注册时，先标记为⾮健康状态，等内部组件（数据库连接、缓存预热、配置加载）都 ready 了\n再注册上线。Spring Boot 的 /actuator/health 配合就绪探针就能实现。\n3）⽹关层做全局限流缓冲\n⽐如⽤ Sentinel 或 Hystrix，在服务刚上线的前 30 秒只放⾏ 20% 的请求，逐步放开。也可以让⽹关临时返回 429 给\n部分重连请求，让客户端错峰。\n4）客户端连接建⽴后别⽴⻢发业务请求\n握⼿成功后先 sleep ⼀⼩会⼉，或者等收到服务端的“允许请求”信号再开始发数据。\n这套组合拳下来，基本能把尖刺流量削平，让系统稳住。\n第三⽅上游接⼝接⼊做异步处理，是否可以使⽤ MQ？主要考虑什么？如果不⽤ MQ，还有什么⽅\n式？\n⽤ MQ 接第三⽅上游接⼝其实很常⻅，关键是看场景是否匹配。异步解耦、削峰填⾕是它的强项，但不是所有情况都\n适合。\n1）⽤ MQ 的好处很明显。请求进来先发消息就返回，后端慢慢消费处理，系统能扛住突发流量。⽐如对接⽀付回调，\n先把结果扔进 RabbitMQ 或 RocketMQ，后续再核对订单状态，避免对⽅重试压垮你。\n2）但得考虑⼏个事。⾸先是⼀致性，发消息成功不代表处理成功，得做好消费幂等和失败重试。其次是延迟，MQ 天\n然有积压⻛险，如果对⽅要求秒级响应，⾛消息队列可能搞不定。最后是运维成本，Kafka 这类中间件搭起来，监\n控、堆积告警、扩容都得跟上。\n3）不⽤ MQ 也能做异步。最简单的是线程池 + 队列，⽐如⽤ ThreadPoolExecutor 提交任务，适合单体应⽤内部\n解耦。但挂了会丢数据，可靠性差⼀截。另⼀个选择是数据库轮询，把待处理任务写表，定时任务扫着执⾏，像 XXL-\nJOB 就这么⼲，缺点是实时性差。\n4）还有种折中⽅案，⽤ Redis 的 list 当轻量队列，配合 blpop 和客户端轮询，⽐数据库快，⼜⽐正式 MQ 轻。不过得\n⾃⼰处理⾼可⽤和持久化问题。\n要不要上 MQ，本质是在可靠性、复杂度和性能之间权衡。⼩流量、低频调⽤，别上来就整 Kafka，容易杀鸡⽤⽜⼑。"
+    },
+    {
+      "id": "chapter-b43e8m-63",
+      "title": "4C8G和8C16G，这两个配置的服务器你们选哪个？为什么？",
+      "body": "服务器选型不能光看核数和内存，得结合业务场景来定。如果是 CPU 密集型任务，⽐如做实时计算、数据编码、批量\n处理，那 8C16G 明显更扛得住⾼负载，尤其是并发线程多的时候，多核优势就出来了。\n但很多 Java 服务其实是 内存密集型 的，⽐如跑 Spring Cloud 微服务，堆⾥塞了⼤量缓存、对象实例，GC 压⼒⼤。\n这时候 4C8G 虽然核少点，但只要并发不⾼，8G 内存也够⽤，反⽽资源利⽤率更均衡。盲⽬上 8C16G 可能造成浪费，\n尤其在容器化环境下，Pod 规格太⼤还会影响调度效率。\n重点是看 JVM 参数怎么配。⽐如你⽤ G1 GC，⼀般建议堆外留 23G 给元空间和堆外内存，那 8G 机器最多给到 56G\n堆，⽽ 16G 可以轻松给到 10G 以上，⼤堆场景下 Full GC 频率会低不少。\n代码上线前⼀定得压测。你可以先按 4C8G 部署，看看 CPU 使⽤率是不是经常飙到 70% 以上，或者 GC 停顿是否频\n繁。如果压测时 CPU 已经打满，说明需要更多核⼼；如果堆内存不够⽤，⽼年代增⻓太快，才考虑升到 8C16G。\n简单说：\n1）业务轻、并发低、成本敏感 → 4C8G\n2）⾼并发、⼤数据处理、常驻内存⼤ → 8C16G\n别⼀上来就上⼤配置，容易搞不定资源治理。"
+    },
+    {
+      "id": "chapter-b43e8m-64",
+      "title": "Agent 死循环问题有遇到过吗？如何解决？",
+      "body": "Agent 死循环通常发⽣在字节码增强逻辑⾥，⽐如⽤ Java Agent 做监控或 APM 时，不⼩⼼把⾃⼰ instrument 的类⼜\n触发了新的 transform，结果⽆限加载 class，CPU 直接打满。\n最常⻅的场景是，你在 ClassFileTransformer ⾥处理某个类的时候，执⾏了某些代码，这些代码⼜动态⽣成类\n或者触发类加载，⽽你的 transformer 没做过滤，就会重新进⼊ transform ⽅法，形成递归调⽤。特别是⽤到 ASM、\nCGLIB、Javassist 这些框架时很容易中招。\n解决办法其实就两条：\n1）加 类名过滤，直接排除不必要的类，尤其是你 agent ⾃⾝的包路径，⽐如 com.mycompany.agent.** 全部\nreturn null 不做处理。\n2）⽤ 本地线程标记（ThreadLocal）标记当前是否已经在 transform 流程中，如果是，直接跳过。这个特别关键，因\n为很多间接类加载是你控制不了的。\nstatic final ThreadLocal<Boolean> transforming = new ThreadLocal<>();\npublic byte[] transform(ClassLoader loader, String className, Class<?>\nclassBeingRedefined,\nProtectionDomain protectionDomain, byte[] classfileBuffer) {\nif (transforming.get() != null) return null;\ntry {\ntransforming.set(true);\n// 执⾏实际的字节码修改逻辑\nreturn doTransform(loader, className, classfileBuffer);\n} finally {\ntransforming.remove();\n}\n}\n另外，像 SkyWalking、Pinpoint 这些 APM ⼯具都遇到过这类问题，它们的源码⾥都有对应的 guard 机制防⽌重⼊。\n参考它们的实现能少踩很多坑。\n如果⼀个GPU集群的LLM处理能⼒为1000tokens/s，那1000个⽤户同时并发访问，响应给每个⽤户\n的性能只有1 token/s吗？怎么分析性能瓶颈\n不⼀定每个⽤户就只能分到 1 token/s，实际性能取决于调度策略、批处理能⼒和请求的负载特征。\n⼤模型服务不像传统 Web 服务器那样“⼀个请求占⼀个线程”，它⾛的是 动态批处理（Dynamic Batching） 路⼦。\n⽐如⽤ vLLM、TensorRT-LLM 这类推理框架时，多个⽤户的请求会被合并成⼀个 batch ⼀起跑，显存和计算单元利⽤\n率更⾼。\n关键点在于：\n1）如果这 1000 个⽤户都是刚发请求，还没开始⽣成内容（prefill 阶段为主），那系统可以⼀次性把他们的 prompt 做\nbatch 处理，吞吐可能接近峰值 1000 tokens/s，平均下来每⼈⼏⼗甚⾄上百 token/s 都有可能。\n2）但到了 decode 阶段，每个请求要逐 token ⽣成，且⻓度不⼀，这时候 batch size 会慢慢被“拖慢”。⻓⽂本、⾼\n采样参数（如 temperature ⾼）的请求会拉低整体速度。\n3）真正的瓶颈往往不是算⼒，⽽是显存带宽和 KV Cache 管理。每个并发请求都要保留 KV Cache，1000 个并发意味\n着巨⼤的显存压⼒，搞不定就会 OOM 或被迫丢请求。\n举个例⼦，A100 显存 80GB，跑 Llama3-8B，每个请求平均占 2GB KV Cache，理论上最多撑 40 个并发。超过就得靠\nPagedAttention（像 vLLM 实现的）来分⻚管理，否则压根不经过计算就挂了。\n所以性能瓶颈通常出现在：\nKV Cache 显存占⽤过⼤\n⼩ batch 或不规则请求导致 GPU 利⽤率上不去\n请求排队时间远超⽣成时间\n优化⽅向是：⽤ PagedAttention 降低显存压⼒，启⽤连续批处理（Continuous Batching），控制最⼤⽣成⻓度，避\n免⼩请求拖垮整体延迟。\n你项⽬⽤的 JWT，那如何保证安全性？别⼈拿到你这个 Token 不就可以直接登录你的账号了吗？怎\n么办？\nJWT 本⾝是⽆状态的，把信息都放在客户端，所以⼀旦签发出去，服务端没法直接让它失效。这就带来⼀个⻛险，\nToken 被别⼈截获了，确实能冒⽤，⽽且过期时间之前⼀直有效。\n解决这个问题不能靠 JWT ⾃⼰扛，得靠外围机制配合。\n1）⾸先，HTTPS 是底线，传输过程必须加密，防⽌中间⼈偷。明⽂传 Token 压根不经过脑⼦。\n2）Token 的过期时间要合理控制，别设成 7 天、30 天这种⻓周期。⼀般建议 15 分钟到 2 ⼩时，结合刷新 Token\n（refresh token）机制。刷新 Token 存在服务端，可以随时废掉。\n3）关键操作⽐如改密码、删账号，不能只认 JWT，得再做⼀次认证，⽐如输⼊密码或短信验证。相当于⾼⻛险动作加\n⼀道闸。\n4）如果真需要主动让某个 Token 失效，就得引⼊⿊名单机制。可以⽤ Redis 记录已注销的 Token 或⽤户 ID，每次请\n求校验 JWT 同时查⼀下 Redis。虽然破坏了⽆状态性，但换来了可控的安全兜底。\n5）JWT payload 别放敏感信息，⽐如密码、⼿机号。签名算法也别⽤ none ，⽼⽼实实⽤ HS256 或 RS256。\n总的来说，JWT 安全不是靠它⾃⼰，⽽是组合拳：短过期、HTTPS、刷新机制、敏感操作加固、必要时⽤ Redis 控制\n⽣命周期。\n我们线上软件安装包地址，这⼏天访问量暴增，现在 CDN 流量⼀直异常，这是什么原因？如何解\n决？\n某个软件安装包突然访问量暴增，CDN 流量飙升，这种情况其实挺常⻅的。先别慌，得搞清楚是“真⽤户需求”还\n是“异常流量”。\n⼀般来说，这种突增要么是被⼤量真实⽤户传播下载，⽐如上了热搜或者被⼤ V 推荐；要么就是被盯上了，⽐如被恶\n意爬⾍批量拉取，或者被当成了资源站的源进⾏镜像分发。还有⼀种可能是盗链，别的⽹站把你的 CDN 地址直接嵌在\n⻚⾯上当免费图床或下载源⽤。\n排查第⼀步，看访问⽇志。重点看 User-Agent、Referer 和 IP 分布。如果发现⼤量请求来⾃同⼀个 IP 段，或者\nReferer 是某个陌⽣域名，基本可以确定是盗链或爬⾍。User-Agent 是空或者明显伪造的，也⼤概率是机器刷的。\n解决办法有⼏个⽅向：\n1）如果是盗链，最直接的是在 CDN 侧配置Referer ⽩名单，只允许你⾃⼰的域名发起请求。简单有效，⼏分钟就能\n⽣效。\n2）加 Token 鉴权，给下载链接加上时效性签名。⽐如\ntoken=xxx&expire=1723456789 ，过期失效，防⽌链接被⻓期传播滥⽤。\n3）对⾼频 IP 做限速或拦截，CDN 平台⼀般都⽀持基于 IP 的速率限制，⽐如单 IP 每秒超过 10 次就返回 403。\n4）如果确认是热点资源，也可以接受流量成本，但建议把静态包挪到独⽴⼆级域名，⽐如 dl.yourapp.com ，和\n主站流量隔离，避免影响其他资源。"
+    },
+    {
+      "id": "chapter-b43e8m-65",
+      "title": "如果线上接⼝被恶意刷流量了，要如何解决？",
+      "body": "恶意刷流量本质上是系统在短时间内被⼤量⾮正常请求冲击，⽬标是保护接⼝可⽤性，同时尽量不影响真实⽤户。\n1）最直接的⼿段是限流，把瞬时流量峰值控制在系统能扛住的范围内。⽐如⽤ Redis + Lua 实现分布式令牌桶，单个\n⽤户每秒最多放⾏ 5 个请求。超过的直接拒绝，Nginx 层也可以加 limit_req 模块做前置拦截。\n2）识别恶意⾏为得靠⻛控规则。常⻅的是基于 IP、设备指纹、⽤户 Token 做频次统计。像 Sentinel 这类组件就内置\n了热点参数限流，能⾃动发现异常参数并拦截。如果发现某个 IP ⼀分钟内调⽤登录接⼝超过 100 次，直接拉⿊。\n3）复杂⼀点的情况要结合⾏为分析。⽐如爬⾍可能模拟正常访问路径，但节奏特别规律。可以⽤滑动窗⼝计算请求熵\n值，或者引⼊简单机器学习模型判断是否为真⼈操作。极验、阿⾥云⻛险识别这些服务就是⼲这个的。\n4）底层存储和缓存也得防穿透。恶意请求往往查不存在的数据，压垮数据库。布隆过滤器可以挡掉 90% 以上的⾮法\nkey 查询，Redis 缓存也要设好空值过期时间。\n关键是分层防御，⽹络层、应⽤层、数据层都要有对应策略。单纯靠某⼀种⼿段很难搞定⾼强度攻击。"
+    },
+    {
+      "id": "chapter-b43e8m-66",
+      "title": "项⽬中同样的功能，可能是环境或其他要求原因，需要适配多种数据库，如何实现？",
+      "body": "不同数据库之间语法、函数、数据类型这些细节差异不⼩，硬编码肯定搞不定，后期维护会直接崩。想灵活应对，得\n靠抽象隔离和分层设计。\n1）最稳的路⼦是⽤ ORM 框架，⽐如 MyBatis 或 Hibernate。MyBatis ⾥可以⽤ <databaseId> 标签做⽅⾔适配，\n不同的数据库执⾏不同的 SQL ⽚段。Hibernate 更省⼼，它通过 Dialect ⾃动处理底层差异，你写 HQL 就⾏，剩下的\n交给它翻译。\n2）如果绕不开原⽣ SQL，那就⾃⼰封装⼀层。定义统⼀的数据访问接⼝，每个数据库实现各⾃的 SQL 构造器。⽐如\nMySQLImpl、OracleImpl 都实现 SqlBuilder 接⼝，运⾏时根据配置加载对应实现。Spring 的 @Profile 或⼯⼚模\n式都能搞定这个路由逻辑。\n3）别忘了连接池和驱动也得可插拔。⽤ HikariCP 配合 spring.datasource.driver-class-name 和 URL 动态\n切换，应⽤启动时⾃动装配对应数据源。\n代码⽰例就⼀句话体现核⼼：\n@Mapper\npublic interface UserMapper {\n@Select(\"SELECT * FROM users WHERE id = #{id}\")\nUser findById(@Param(\"id\") Long id);\n}\n这玩意在 MySQL 和 PostgreSQL 都能跑，前提是 SQL 写的是标准语法。真碰到分⻚这种坑货，MySQL ⽤ LIMIT，\nOracle 得⽤ ROWNUM，就得拆成两个 SQL ⽂件按库加载。"
+    },
+    {
+      "id": "chapter-b43e8m-67",
+      "title": "除了代码，还有哪些地⽅可以优化性能？",
+      "body": "性能优化从来不只是改⼏⾏代码的事，系统层⾯、架构设计、资源调度都得拉进来⼀起看。\n1）⽹络传输能省则省。接⼝返回别⼀股脑塞⼀堆字段，⽤ Protobuf 代替 JSON 可以让数据体积直接砍掉⼀半以上，\n像 gRPC 就是这么⼲的。CDN 把静态资源甩到离⽤户最近的节点，⾸屏加载从 2 秒压到 300 毫秒很常⻅。\n2）数据库慢查询是⼤头。加索引不是万能药，InnoDB 的聚簇索引结构决定了主键查询最快，⼆级索引回表代价得掂\n量。分库分表⽤ ShardingSphere 或 MyCat 解决单库撑不住的情况，但事务和跨表查询⽴⻢变复杂。\n3）缓存⽤好了是神器，⽤不好就是定时炸弹。Redis 做热点数据缓存，QPS 能扛上万，但得防雪崩、穿透、击穿。本\n地缓存⽐如 Caffeine，访问延迟压到微秒级，适合放不变的配置类数据。\n4）异步化能扛住突发流量。⽤户下单后发个消息到 Kafka，后⾯慢慢扣库存、发短信，响应⽴⻢回来。线程池参数调\n不好反⽽拖垮服务，核⼼线程数、队列⻓度得结合业务 TP99 来算。\n5）JVM 层也得盯住。Young GC 频率太⾼说明对象分配过猛，可能是⽇志打太多或者临时对象没回收。⽼年代突然\n涨，⼗有⼋九是内存泄漏，MAT 分析 dump ⽂件才能定位根因。"
+    },
+    {
+      "id": "chapter-b43e8m-68",
+      "title": "新项⽬要上线了，你会关注哪些指标，为什么？",
+      "body": "系统上线后得盯着⼏类关键指标，不然出问题了你压根不知道。先说最要命的三个：错误率、延迟和吞吐量。\n1）错误率超过 1% 就得警惕，特别是 HTTP 5xx 或 RPC 调⽤失败。像⽤ Spring Cloud 的服务，如果 Feign 调⽤突然\n报⼀堆熔断或超时，说明下游扛不住或者⽹络有问题。\n2）延迟看 P99 和 P95，别只盯平均值。⽐如订单接⼝平均耗时 50ms，但 P99 到 2s，说明有慢请求堆积。配合\nSkyWalking 或 Prometheus + Grafana 能定位到具体⽅法或 SQL。\n3）吞吐量 QPS 得跟压测基线对⽐。如果⽐预期低⼀半，可能是线程池没调好，或者数据库连接不够。Kafka 消费者\n组 lag 突增也属于这类，消息积压了。\nJVM 层⾯也不能漏。⽼年代每分钟都在 Full GC，那肯定有内存泄漏。Young GC 频率突增可能对象创建太猛，配合\nArthas 看下堆栈。\n最后是业务指标联动。⽐如⽀付成功率掉 5%，技术侧发现是调第三⽅接⼝超时，这时候不能光等对⽅恢复，得加降级\n策略，像⾛缓存默认值。"
+    },
+    {
+      "id": "chapter-b43e8m-69",
+      "title": "如何设计⼀个 OAuth2.0 授权服务？Token 如何管理？",
+      "body": "设计⼀个 OAuth2.0 授权服务，关键在于理清四种⻆⾊的协作流程：资源所有者、客户端、授权服务、资源服务。授权\n服务的核⼼是安全地颁发 Token，并保证整个流程符合规范。\n1）授权码模式是最常⽤的流程。⽤户在授权服务上登录并同意授权，服务会重定向带回⼀个临时的\nauthorization_code。客户端拿到这个 code，⽤它加上⾃⼰的 client_secret 去换取 access_token。这个过程⾥，\naccess_token 不会暴露给浏览器，安全性⾼。\n2）Token 管理⽅⾯，⼀般⽤ JWT（JSON Web Token）。好处是⽆状态，把⽤户信息和过期时间都签在 token ⾥，资\n源服务⾃⼰就能校验，不⽤每次都查数据库。但问题在于⽆法主动失效，所以得配合 Redis 记录⿊名单或短期 token +\n频繁刷新。\n3）如果⽤⾃管理的 token，⽐如存到数据库或 Redis 的随机字符串 token，则可以随时删除来实现登出或禁⽤，但每\n次请求都要查⼀次存储，压测下来 1k QPS 就可能成为瓶颈。\n代码层⾯，Spring Security OAuth2 或 Spring Authorization Server 能帮你搭起⻣架，但⽣产环境得⾃⼰加细节：⽐\n如 client_id/client_secret 的安全管理、token 的加密存储、速率限制防 brute-force。\n别忘了刷新 token 的机制，避免⽤户频繁登录。整个链路必须⾛ HTTPS，否则全⽩搭。"
+    },
+    {
+      "id": "chapter-b43e8m-70",
+      "title": "有⼈恶意攻击我们的注册功能，伪造⼿机号⼤量下发验证码，除了限流之外，如何解决这个问题？",
+      "body": "设备和⾏为分析是关键，光靠限流只能拦住简单攻击。\n1）同⼀个 IP 短时间内请求验证码超过 5 次就触发拦截，但攻击者可能⽤代理 IP，所以不能只看 IP。\n2）接⼊设备指纹，⽐如前端埋 SDK 收集设备 ID、浏览器特征、⽹络环境，同⼀个设备反复请求直接标记。像极验、\n数美这些⻛控平台就是⼲这个的。\n3）加⼈机验证，⽐如滑动拼图或点选⽂字，注册前先过⼀道 CAPTCHA，机器脚本基本搞不定。阿⾥云、腾讯云都有\n现成服务。\n代码层⾯可以结合 Redis 记录状态：\n// 伪代码：基于设备ID+⼿机号做双重校验\nString key = \"reg:verify:\" + deviceId;\nredis.setex(key, 300, \"1\"); // 5分钟内不允许再发\n4）⽤户⾏为异常也要监控，⽐如⻚⾯停留时间低于 2 秒就提交验证码，⼤概率是脚本。后端记录埋点⽇志，交给⻛控\n系统打标签。\n真正扛住攻击的⽅案都是组合拳，设备指纹、⾏为识别、⼈机挑战三者配合，才能让恶意请求压根不经过业务逻辑。"
+    },
+    {
+      "id": "chapter-b43e8m-71",
+      "title": "数据库表上新增⼀个字段，如果这个表正在进⾏读写操作，如何处理才能不影响现有读写操作？",
+      "body": "给线上数据库表加字段，关键是要减少锁表时间，避免把数据库搞崩了。MySQL 5.6 之前 ALTER TABLE 基本是全\n表拷⻉，写操作会阻塞，读也可能被拖慢。现在⼀般⽤ Online DDL 和⼯具配合来搞定。\n1）MySQL 5.6+ ⽀持 ALGORITHM=INPLACE, LOCK=NONE 的 DDL 操作，新增字段如果是⾮空且有默认值，其实是\n能⾛ inplace 的，不会重建表。但要注意，即使不重建，加字段本质还是修改表结构元数据，过程中仍可能短暂加\nMDL 锁。\n2）真正稳妥的做法是结合⼯具。⽐如⽤ pt-online-schema-change 或 gh-ost，它们原理都是创建⼀个影⼦表，加\n好字段后再逐步把原表数据同步过去，最后原⼦性替换。整个过程原表可读可写，业务完全⽆感。\n举个例⼦，⽤ gh-ost 给 user 表加字段：\ngh-ost \\\n--host=localhost \\\n--database=\"test\" \\\n--table=\"user\" \\\n--alter=\"ADD COLUMN ext_info JSON\" \\\n--execute\n它会在后台异步迁移，你可以控制速率、暂停、切流，特别适合⼤表变更。\n⼩表可以直接⾛ Online DDL，⼤表或者核⼼业务表，建议上 gh-ost 这类⼯具。别忘了提前在测试环境压测⼀把，确\n认不影响性能。"
+    },
+    {
+      "id": "chapter-b43e8m-72",
+      "title": "如何快速定位到五分钟内重复登录了两次的QQ号，⽤什么数据结构？",
+      "body": "要快速找出五分钟内重复登录的 QQ 号，关键在于⾼效记录和查询时间窗⼝内的⾏为。直接⽤ HashMap 存 QQ 号和登\n录时间，每次来⼀个新登录，就去查有没有历史记录在 5 分钟内，这种做法看似可⾏，但数据会⽆限增⻓，也不好清\n理。\n其实更优解是⽤ 滑动时间窗⼝ + 双端队列。每个 QQ 号维护⼀个双端队列，存它最近⼏次的登录时间戳。当⼀个⽤户\n再次登录时，先把队列⾥超过 5 分钟的旧记录从队头踢掉，然后检查队列是否还有元素。如果有，说明他在 5 分钟内\n登过，触发重复判定；最后把新时间从队尾加进去。\nMap<String, Deque<Long>> userLogins = new HashMap<>();\n这种⽅式每个⽤户的存储只保留有效时间内的数据，空间可控，判断也快。平均下来，⼀次登录的处理是 O(1)。\n如果量特别⼤，⽐如每天⼏亿次登录，可以⽤ Redis 的 Sorted Set，把 QQ 号作为 member，时间戳作为 score，⽤\nZREMRANGEBYSCORE 清理过期记录，再⽤ ZCOUNT 判断区间内数量。像 Kafka 登录⻛控就有类似实践。"
+    },
+    {
+      "id": "chapter-b43e8m-73",
+      "title": "公司⽬前有⼀些海外业务，从国内将数据发送到海外延迟⽐较⼤，如何处理这个问题？",
+      "body": "海外链路延迟⼤，本质是物理距离和⽹络跳数导致的 RTT ⾼，TCP 传输效率下降。解决思路不是单⼀技术，⽽是分层\n优化。\n1）应⽤层做聚合与压缩\n减少请求次数⽐降低单次延迟更有效。⽐如把多个⼩数据包合并成批次发送，配合 Gzip 压缩，能显著减少总耗时。像\nKafka ⽣产者就⽀持 linger.ms 和 batch.size 控制批量发送。\n2）传输层选型优化\n传统 HTTP/HTTPS ⾛ TCP，受握⼿和拥塞控制影响⼤。可以考虑 QUIC 协议，基于 UDP 实现快速连接建⽴和多路复\n⽤，抗丢包能⼒强。Cloudflare、Google 已⼤规模使⽤。\n3）部署边缘节点或中继服务\n在海外就近部署反向代理或同步服务，⽐如⽤ Nginx 或 Envoy 做中转，数据先发到离海外近的区域（如新加坡、东\n京），再转发⽬标地，缩短最后⼀公⾥。\n4）异步化 + 最终⼀致性\n不是所有数据都要实时同步。引⼊消息队列，⽐如 RabbitMQ 或 RocketMQ，先把数据落进本地队列，由后台消费者\n异步推送，系统间解耦，也能扛住⽹络抖动。\n5）缓存热点数据\n如果存在重复读场景，可以在海外前置 Redis 或 Memcached 缓存副本，减少回源频率。阿⾥云、AWS 都提供跨域复\n制⽅案。\n现在有⼀天内的⼤量⽇志，每条⽇志记录了⽤户id, 登陆时间,登出时间 {userid, login_time,\nlogout_time}, 时间单位是秒。怎么求出⼀天内的最⼤在线⼈数？以及维持最⼤在线⼈数的最⻓持续\n时间？\n这个问题本质是区间叠加问题，求的是所有时间点中同时在线⼈数的峰值，以及这个峰值能维持多久。\n1） 把每个⽤户的登录登出事件拆成两个时间点：登录 +1 ⼈，登出 -1 ⼈。\n2） 按时间顺序排序所有事件点，如果时间相同，先处理登出再处理登录（避免同⼀秒进出被重复计算）。\n3） 扫描⼀遍这些事件，⽤⼀个计数器模拟实时在线⼈数，记录过程中出现的最⼤值和它连续维持的时间。\nList<Event> events = new ArrayList<>();\nfor (Log log : logs) {\nevents.add(new Event(log.loginTime, 1));\nevents.add(new Event(log.logoutTime, -1));\n}\nevents.sort((a, b) -> {\nif (a.time != b.time) return Long.compare(a.time, b.time);\nreturn Integer.compare(a.delta, b.delta); // 先-1后+1\n});\nint online = 0, maxOnline = 0;\nlong maxStart = -1, maxDuration = 0, currentMaxStart = -1;\nfor (Event e : events) {\nonline += e.delta;\nif (online > maxOnline) {\nmaxOnline = online;\ncurrentMaxStart = e.time;\n} else if (online < maxOnline && currentMaxStart != -1) {\nmaxDuration = Math.max(maxDuration, e.time - currentMaxStart);\ncurrentMaxStart = -1;\n}\n}\n关键在于事件驱动扫描，把⼆维的“时间段”压平成⼀维的时间流。整个过程 O(n log n)，主要是排序开销。像 Flink\n处理窗⼝聚合时也常⽤这种思想，把时间切⽚变成可累加的状态。"
+    },
+    {
+      "id": "chapter-b43e8m-74",
+      "title": "主线程如何得知线程池中多个并⾏任务的完成并收集它们的结果？",
+      "body": "主线程要等⼀堆并⾏任务跑完再拿结果，靠的是 Future 这个契约对象。你往线程池 submit ⼀个 Callable 或\nRunnable，它就返回⼀个 Future，相当于开了⼀张“结果⽋条”。\n1）⽤ ExecutorService.submit() 提交任务，拿到 Future<T> 集合 2）遍历 Future 调⽤ get() ⽅法，它\n会阻塞直到对应任务完成 3）收集返回值，统⼀处理\nList<Future<String>> futures = tasks.stream()\n.map(executor::submit)\n.toList();\nList<String> results = futures.stream()\n.map(f -> {\ntry { return f.get(); }\ncatch (Exception e) { throw new RuntimeException(e); }\n})\n.toList();\n但这样是串⾏ get()，前⼀个卡住后⾯的也动不了。想⼀起等，得⽤ ExecutorCompletionService 。它内部维护\n⼀个完成队列，哪个任务先做完，就先 put 到队列⾥，主线程 take 就⾏。\nCompletionService<String> cs = new ExecutorCompletionService<>(executor);\nfor (Callable<String> task : tasks) cs.submit(task);\nfor (int i = 0; i < tasks.size(); i++) {\nString result = cs.take().get(); // 按完成顺序拿\n}\n或者直接上 CompletableFuture.allOf() ，更现代。所有任务包装成 CompletableFuture，allOf 返回⼀个总\nfuture，join 等待全部完成，再挨个 get 结果。\n场景选型：\n⼩批量固定任务⽤ Future + 循环 get；\n追求响应速度、任务耗时不⼀，⽤ CompletionService；\n复杂编排⽐如还要做 thenCombine、异常处理，直接上 CompletableFuture。"
+    },
+    {
+      "id": "chapter-b43e8m-75",
+      "title": "在 Linux 命令⾏敲下⼀⾏命令，会进⾏哪些事情？",
+      "body": "你敲下⼀条命令，⽐如 ls -l /home ，系统背后其实⾛完了⼀整套流程。整个过程从⽤户输⼊到结果输出，涉及\nshell 解析、进程创建、系统调⽤和硬件交互。\nshell 先对命令⾏做分词，拆出程序名 ls 、参数 -l 和 /home 。然后它去 $PATH 环境变量列出的⽬录⾥找\nls 的可执⾏⽂件，⼀般在 /bin/ls 。\n找到后，shell 调⽤ fork() 创建⼦进程。这个⼦进程再调⽤ execve() 把⾃⼰替换成 ls 程序，加载 ELF ⼆进\n制并初始化内存布局。⽼的 shell 进程就等着它结束。\nexecve() 触发系统调⽤，进⼊内核态。内核为新程序设置虚拟内存、堆栈、⽂件描述符。标准输⼊输出默认继承\n⾃ shell，通常连到终端。\n程序运⾏过程中，如果要读⽬录，会通过 getdents() 系统调⽤进⼊内核，VFS 层再转发给 ext4 或 XFS 这类具体⽂\n件系统驱动。数据最终通过块设备层到达磁盘或 SSD。\n命令执⾏完，进程调⽤ _exit() ，内核释放其资源，⽗ shell 收到 SIGCHLD 信号，调⽤ wait() 获取退出码，\n然后打印新的提⽰符，等待下⼀条命令。"
+    },
+    {
+      "id": "chapter-b43e8m-76",
+      "title": "设计数据库表时，关联表和在⼀个表中加冗余字段关联各有什么优势？",
+      "body": "设计表结构时，关联表和冗余字段本质是在⼀致性和性能之间做权衡。\n⽤关联表，⽐如⽤户和⻆⾊的关系，单独建 user_role 表，通过外键关联。这种⽅式数据完全正范式，改⼀个⻆⾊\n名，所有地⽅⾃动⽣效，维护起来省⼼。但查⽤户带⻆⾊信息时就得 join，要是关联三四张表，查询性能明显下降，\n尤其数据量上来后，索引压得数据库喘不过⽓。\n冗余字段就是反范式做法。⽐如订单表直接存商品名称，⽽不是只留个商品 ID。好处是查订单列表时，不⽤连商品表\n也能展⽰名称，⼀次查询搞定，响应快，数据库压⼒⼩。但问题是⼀旦商品名称改了，所有相关订单⾥的冗余字段都\n得同步更新，否则就出现数据不⼀致。要真这么⼲，得配合 mq 或 binlog 去异步刷，系统复杂度上来了。\n1）需要强⼀致性、数据变动频繁的场景，优先⽤关联表，⽐如财务、权限体系。 2）读多写少、对响应要求⾼、且冗\n余字段变更不频繁的，可以加冗余，⽐如电商订单⾥的收货地址快照。\n实际项⽬⾥，像美团下单、淘宝订单，都会把关键信息做快照冗余，避免事后查数据时因为基础信息修改⽽对不上\n账。这种设计不是为了省 join，⽽是业务逻辑本⾝要求“记录历史状态”。\n每秒 200 笔订单请求到⽀付服务，⽀付服务需调⽤第三⽅⽀付，限流 100 笔每秒。请你设计⽀付服\n务，要求分布式的，并且是 FIFO，不超过第三⽅限流量，但是要⽤满第三⽅100 笔每秒的量，请问"
+    },
+    {
+      "id": "chapter-b43e8m-77",
+      "title": "如何设计，需要考虑哪些⽅⾯？",
+      "body": "系统设计这种题，关键不是⼀上来就画⾼⼤上的图，⽽是先把约束条件吃透。每秒 200 请求进来，第三⽅只能扛 100\n笔/秒，说明⼊⼝和出⼝不匹配，必须引⼊缓冲。要求 FIFO、分布式、还要把 100 笔⽤满，那其实就是个削峰填⾕ +\n流量整形的场景。\n1） 核⼼思路是加个消息队列做缓冲。⽐如⽤ Kafka 或 RocketMQ，订单请求进来直接发到队列，然后后端起⼀批⽀\n付 Worker 消费，控制消费速度在 100 条/秒。这样既保证了顺序性（单个分区内 FIFO），⼜不会超限。\n2） 分布式环境下，多个 Worker 怎么协同控速？不能每个都拉 100 条，那样就 100×N 超了。得有个统⼀的速率控制\n器。可以⽤ Redis 实现令牌桶，Worker 每次取任务前先拿令牌，成功才去队列取数据调第三⽅。令牌⽣成速度设为\n100/s，就能精准控流。\n3） 队列本⾝要持久化，避免宕机丢单。Kafka 本⾝⽀持多副本，能扛住节点故障。Worker 做幂等处理，防⽌重复⽀\n付⸺毕竟⽹络可能超时重试。\n4） 监控必须跟上。实时看队列积压情况、出队速率、失败率。如果发现⻓期积压，说明 100/s 是瓶颈，可能需要申请\n提额或降级策略。\n注意点：别让 Worker 拉得太猛，哪怕令牌拿到了也得匀速发，避免瞬间冲击。还有就是时间窗⼝统计要⽤滑动窗⼝，\n别⽤简单的计数器导致⽑刺。"
+    },
+    {
+      "id": "chapter-b43e8m-78",
+      "title": "MySQL数据库⼀亿条数据，怎么快速加索引？",
+      "body": "加索引这事，关键不是怎么加，⽽是怎么不影响线上服务。⼀亿条数据直接 ALTER TABLE ，那表锁住⼏个⼩时，业\n务直接瘫痪。\nMySQL 5.6 以后其实有在线 DDL，像加索引这种操作默认⾛ INPLACE 模式，不重建表，只记录变更，最后再合并。\n但即使这样，⼤表加索引依然耗时，因为要扫描聚簇索引构建⼆级索引。\n真正靠谱的做法是分步来：\n1）⽤ pt-online-schema-change 或 gh-ost 这类⼯具。它们原理差不多，新建⼀个影⼦表，加好索引后，通\n过 binlog 同步原表的变更，等追平了再切换。整个过程对业务基本⽆感。\n2）如果你⾃⼰搞，也得模拟这个流程：建新表、加索引、导数据、双写同步、切流、下线旧表。脏活累活多，不如直\n接上⼯具。\n代码⽰例？其实⼀条命令就⾏，⽐如⽤ gh-ost：\ngh-ost \\\n--host=localhost \\\n--database=\"test\" \\\n--table=\"large_table\" \\\n--alter=\"ADD INDEX idx_name(user_id)\" \\\n--execute\n它会在后台默默⼲活，你可以看进度、暂停、限速，控制得很细。\n还有⼀点，别⼀股脑加⼀堆索引。先分析慢查询，加最急需的。索引不是越多越好，写⼊性能会崩。\n最后提醒，⽣产操作⼀定先在备库或测试环境演练⼀遍。这种事出⼀次问题，运维能记你⼀年。"
+    },
+    {
+      "id": "chapter-b43e8m-79",
+      "title": "怎么设计电商系统的订单数据同步⽅案（同步到数仓）？要求数据准确、性能⾼",
+      "body": "电商订单数据同步到数仓，关键是要在⾼并发写⼊和复杂业务逻辑下保证最终⼀致性，同时不拖垮在线业务。\n1）优先⽤ binlog + 消息队列 ⽅案。MySQL 的 binlog 记录了所有变更，通过 Canal 或 Debezium 捕获，发到\nKafka。这样订单库的写操作不会额外负担，消费端可以异步处理，削峰填⾕。Kafka 能扛住⼤流量，⽐如双 11 订单\n洪峰，积压⼏⼗万消息也能慢慢消化。\n2）数仓侧⽤ Flink 消费 Kafka 数据。Flink 做实时计算很稳，⽀持 exactly-once 语义，能去重、合并更新，再写⼊\nHive、ClickHouse 或 Iceberg 表。⽐如⼀个订单从“创建”到“⽀付”到“退款”，Flink 可以按 order_id 聚合，输\n出最终状态，避免数仓⾥出现多条中间态脏数据。\n3）加⼀层校验机制。每天跑⼀次离线对账任务，对⽐源库订单总数和⾦额与数仓是否⼀致。如果有偏差，触发补偿同\n步。这层兜底能发现极端情况下的数据丢失。\n别⽤定时全量拉取，性能差还容易把数据库搞挂。也别让业务代码直接发消息，事务没提交就发出去，容易丢数据。"
+    },
+    {
+      "id": "chapter-b43e8m-80",
+      "title": "设计⼀个实时数据同步系统，将 MySQL 数据实时同步到数据仓库？",
+      "body": "先说整体思路，这种系统⼀般⾛ binlog 搞订阅消费，不能⽤定时扫表，延迟⾼还压垮数据库。\nMySQL 开启 binlog，格式设成 ROW 模式，这样每⼀⾏数据变更都会记录前后镜像。同步服务⽐如⽤ Canal 或 Flink\nCDC 去伪装成从库，连接 MySQL，拉取 binlog 解析出增删改事件。\n这些事件通过消息队列中转，⽐如发到 Kafka。好处是解耦、削峰，数据仓库那边消费可以慢⼀点，也不怕瞬时写⼊\n压⼒。Kafka ⼀个 topic 按表或按业务域分区，保证顺序性。\n数据仓库端⽐如是 ClickHouse、StarRocks 或者 Hive，⽤消费者程序读 Kafka，把数据写进去。如果要⽀持精确⼀次\n语义，可以⽤ Flink 做 checkpoint，结合 Kafka 的 offset 和⽬标库的事务提交做两阶段控制。\n1）⽹络隔离：同步服务和 MySQL ⼀般得在同⼀个内⽹，避免延迟和安全问题\n2）DDL 处理要⼩⼼：binlog ⾥ DDL 是 statement 格式，解析麻烦，⼤字段、枚举变更容易翻⻋\n3）初始快照：第⼀次全量同步不能直接扫表，要⽤快照读，避免锁表，Canal ⽀持 dump + binlog 续接\n代码上核⼼就是注册⼀个 binlog 回调：\ncanalConnector.subscribe(\".*\\\\..*\");\nwhile (true) {\nMessage msg = connector.getWithoutAck(1024);\nfor (RowData row : msg.getEntrys()) {\n// 发送到 Kafka\n}\nconnector.ack(msg.getId());\n}"
+    },
+    {
+      "id": "chapter-b43e8m-81",
+      "title": "如何设计⼀个⾼可⽤的数据同步系统？需要考虑哪些容错机制？",
+      "body": "设计⾼可⽤数据同步系统，本质是解决数据⼀致性和系统可靠性在异常情况下的保障问题。重点不在功能实现，⽽在\n容错兜底。\n1）数据传输链路必须⽀持断点续传。源端读取位置（⽐如 MySQL 的 binlog offset、Kafka 的 consumer offset）要\n和数据变更⼀起做原⼦性持久化。像 Canal 或 Flink CDC 都会把位点存到外部存储，重启后从最后确认点恢复，避免\n重复消费或丢数据。\n2）⽹络抖动和下游不可⽤时，要有缓冲层。直接写失败不能丢消息，⼀般靠消息队列扛住。⽐如通过 Debezium 抽取\n变更发到 Kafka，⽬标系统异步消费。这样即使 ES 或 HBase 挂了⼏个⼩时，数据也不会丢，等它恢复后慢慢重放。\n3）写⼊⽬标失败得有重试策略。简单重试可能压垮下游，要⽤指数退避 + 死信队列。⽐如第⼀次 1 秒后重试，第⼆次\n2 秒、4 秒，最多 5 次，还不⾏就进 DLQ，⼈⼯介⼊。RocketMQ 和 Pulsar 都内置了这类机制。\n4）双向同步或环形同步容易出循环复制，必须打标记。⽐如在消息头加 sync-id，中间件看到⾃⼰发过的就丢弃。不\n然 A → B → A，数据会⽆限刷。\n5）最终⼀致性场景下，定期对账补数是最后⼀道防线。每天跑⼀次全量⽐对，发现差异就触发修复任务。滴滴的 DTS\n和阿⾥的 Otter 都带这个能⼒。"
+    },
+    {
+      "id": "chapter-b43e8m-82",
+      "title": "使⽤ LIMIT OFFSET 进⾏分⻚同步时，发现数据丢失了，可能是什么原因？如何解决？",
+      "body": "分⻚查询时⽤ LIMIT offset, size 看似简单，但在数据同步或实时查询场景下，offset 变化会导致重复或丢失\n数据。根本原因在于：数据的物理顺序可能因并发写⼊⽽变动。\n⽐如你查第⼀⻚ LIMIT 0, 1000 ，刚查完，前⾯插⼊了⼀条新记录。这时第⼆⻚ LIMIT 1000, 1000 实际上会\n跳过⼀条旧数据⸺它已经被挤到前⼀⻚了，结果这条数据就“丢了”。\n这种情况在使⽤ MySQL 的 InnoDB 表时特别常⻅，尤其是按⾮唯⼀索引排序时，相同 key 的记录顺序不稳定。\n解决办法不是优化 offset，⽽是放弃 offset。\n推荐⽤基于游标的分⻚（cursor-based pagination）。假设按时间倒序分⻚，维护⼀个上次查询的最⼤时间戳和主\n键：\nSELECT id, ts, data\nFROM t\nWHERE (ts < last_seen_ts) OR (ts = last_seen_ts AND id < last_seen_id)\nORDER BY ts DESC, id DESC\nLIMIT 1000;\n每次把最后⼀条记录的 (ts, id) 作为下⼀次查询起点。这样每条数据只会被遍历⼀次，不会因为插⼊新数据⽽错\n位。\n这种⽅式要求排序字段具备单调性和唯⼀性组合，通常⽤时间+主键就能搞定。像 Kafka、Elasticsearch 的 scroll 或\nsearch_after 本质也是这个思路。\n如果你⾮得⽤ offset，那就得加锁或者快照读，但性能压根扛不住，不现实。所以真要保证⼀致性，游标分⻚是唯⼀\n靠谱的选择。"
+    },
+    {
+      "id": "chapter-b43e8m-83",
+      "title": "数据同步过程中出现 OOM 内存溢出，应该如何排查和解决？",
+      "body": "数据同步出 OOM，基本是内存⾥攒了太多对象没释放。排查第⼀步看堆栈，⽤ jmap -histo:live 或 jstat -\ngc 看⽼年代是不是快满了，再配合 jstack 看有没有线程卡在数据拉取或转换环节。\n常⻅原因是批量拉数据没做分⻚，⽐如⼀次查 10 万条全 load 到 List ⾥，每个对象⼏百字节，光对象头+实例数据就吃\n掉上百 MB。更糟的是中间还套个转换层，⽐如 JSON 序列化反序列化，临时对象成倍涨。\n解决思路就三个： 1）控制批次⼤⼩，单次同步限制在⼏千条以内，MySQL 可以⽤ limit offset，ES ⽤ scroll 或\nsearch_after 2）流式处理代替全量加载，ResultSet 设置 fetchSize，或者⽤ Cursor 遍历，处理完⼀批⻢上丢掉引⽤\n3）必要时上磁盘缓冲，超⼤数据集⽤ MapDB 或 RocksDB 做外部存储中转\n代码上注意别写这种：\nList<Data> all = jdbcTemplate.query(\"SELECT * FROM huge_table\", ...);\nall.stream().map(...).collect(toList());\n改成 while 循环 + 分⻚查，或者⽤ Spring Batch 的 JdbcCursorItemReader ，它底层就是游标流式读。\n如果⽤了 Kafka 做中转，消费者也别⼀⼝⽓拉 1MB 消息不提交，容易堆积。调⼩ max.poll.records 和\nfetch.min.bytes ，让每次 poll 回来⼏千条就⾏。\n压根不经过⼤对象堆积，才是根治 OOM 的路⼦。"
+    },
+    {
+      "id": "chapter-b43e8m-84",
+      "title": "双⼗⼀期间订单量暴增，实时数据同步系统出现消息堆积，如何应对？",
+      "body": "消息堆积本质是消费速度跟不上⽣产速度，双⼗⼀这种场景下，核⼼得从扩容、降级、削峰三个层⾯快速响应。\n1）先看能不能横向扩容消费者。⽐如⽤ Kafka 的话，增加 consumer 实例数能⽴刻提升并⾏度，前提是 topic 分区数\n够多。分区数不够就得提前做 re-balance，但线上改分区有⻛险，⼀般⼤促前就该规划好。\n2）如果资源到顶了还是扛不住，就得做降级。把⾮核⼼数据同步⾛异步队列延迟处理，⽐如⽤户⾏为⽇志可以暂时存\n本地⽂件，等⾼峰期过了再补传。核⼼订单数据必须保，可以⽤ RocketMQ 的事务消息保证最终⼀致。\n3）源头上也要削峰。前端加个限流⽹关，⽐如⽤ Sentinel 按⽤户维度限流，防住刷单类流量。也可以把部分写请求\n转成 MQ 异步化，数据库压⼒⼩了，整个链路更稳。\n代码上注意消费幂等，重试多了容易重复消费：\n@KafkaListener(topics = \"order\")\npublic void listen(ConsumerRecord<String, Order> record) {\nif (isProcessed(record.key())) return; // 幂等判断\nprocessOrder(record.value());\nmarkAsProcessed(record.key()); // 记录已处理\n}\n最后留⼀⼿：监控告警要配⻬，消费延迟超过 5 分钟就得⾃动触发预案，⼈⼯介⼊太慢搞不定⼤促流量。"
+    },
+    {
+      "id": "chapter-b43e8m-85",
+      "title": "使⽤消息队列实现数据同步时，发现订单状态更新的顺序错乱了，如何解决？",
+      "body": "消息顺序错乱在跨系统数据同步⾥很常⻅，根本原因在于消息队列默认不保证全局有序，只保证单个 producer 到单个\npartition 的顺序。\n要解决这个问题，关键是把有顺序依赖的消息路由到同⼀个分区。⽐如订单状态变更，所有关于 order_id=1001 的消\n息必须发到同⼀个 topic partition。Kafka 就靠这个机制实现局部有序，RocketMQ 也⼀样，关键是你得指定正确的分\n区键。\n1）发送端按订单 ID 做 hash 或直接作为 key，让 MQ 路由到固定 partition\n2）消费端确保单线程处理同⼀个订单的消息，避免并发导致乱序\n代码上很简单，⽐如 Kafka ⽣产者：\nProducerRecord<String, String> record =\nnew ProducerRecord<>(\"order-topic\", \"order-1001\", \"status=shipped\");\nproducer.send(record);\n只要 key 相同，Kafka 会发到同⼀ partition，保持写⼊顺序。消费者⽤单线程拉取该 partition 数据，⾃然按序处理。\n如果多个订单之间也有强时序要求，那就得引⼊外部版本号或时间戳，在消费端做排序缓冲，但性能开销⼤，⼀般不\n这么做。⼤多数场景下，分区内有序 + 单线程消费就能搞定。\n别指望全局有序，成本太⾼。抓住“局部有序”这个核⼼思路，按业务主键分流，问题就解了。"
+    },
+    {
+      "id": "chapter-b43e8m-86",
+      "title": "数据同步任务执⾏到⼀半失败了，如何保证数据的⼀致性？",
+      "body": "数据同步任务中途失败，⼀致性不能靠“重试”这种粗暴⽅式硬扛，得从设计上解决。\n1）⾸先明确场景：是单表同步、跨库迁移，还是 CDC 增量同步？⽐如⽤ DataX、Flink CDC 或 Canal 做数据迁移时，\n策略完全不同。\n2）核⼼思路是幂等 + 状态追踪。每次任务启动前先检查上次的执⾏状态，⽐如把任务进度写⼊外部存储（MySQL 的\ncheckpoint 表或 Redis），包含 source_position、target_offset、时间戳和状态字段。重启时根据状态决定是从头跑\n还是断点续传。\n3）⽬标端写⼊必须保证幂等。常⻅做法是：\n按主键或业务唯⼀键做 upsert，⽽不是 insert\n⽤ merge into（Oracle/PostgreSQL）或 ON DUPLICATE KEY UPDATE（MySQL）\n在 Flink 中使⽤ UpsertKafkaTableSink 或 JDBC Upsert Sink\n4）如果是批量同步，不要⼀次性提交 10 万条，拆成 1000 条⼀批，每批独⽴事务提交。这样即使失败，最多丢⼀批，\n恢复后也能跳过已成功批次。\n5）对于强⼀致性要求的场景，可以加⼀层校验任务，对⽐源库和⽬标库的 checksum（如使⽤ pt-table-\nchecksum），发现不⼀致⾃动触发修复。\n最终⼀致性⽅案最实⽤，强⼀致代价太⾼，⼀般⽤在⾦融级对账场景。"
+    },
+    {
+      "id": "chapter-b43e8m-87",
+      "title": "API ⽹关如何实现接⼝版本管理？如果要同时⽀持 v1、v2、v3 多个版本的接⼝，你会怎么设计？",
+      "body": "接⼝版本管理本质是路由分流，把不同版本的请求精准打到对应的后端服务。关键在于路由规则的设计和版本隔离策\n略。\n⼀般有三种常⻅⽅式：\n1）路径路由：最直观，⽐如 /api/v1/users ⾛ v1 服务， /api/v2/users ⾛ v2。Nginx、Spring Cloud\nGateway 都⽀持基于 path 的匹配转发，配置简单，前端也容易理解。\n2）Header 路由：通过 Accept-Version: v2 或⾃定义 header 来区分。适合不想暴露版本在 URL 的场景，⽐如\n对外 SDK 接⼝。⽹关解析 header 后动态路由，对客户端透明性强。\n3）域名路由：v1.api.example.com 指向⽼版本集群，v2.api.example.com ⾛新架构。适合⼤版本彻底重构，甚⾄技\n术栈都不⼀样的情况，隔离最彻底。\n代码层⾯，在 Spring Cloud Gateway 可以⽤ Predicate 实现路径匹配：\n@Bean\npublic RouteLocator versionRoutes(RouteLocatorBuilder builder) {\nreturn builder.routes()\n.route(r -> r.path(\"/api/v1/**\")\n.uri(\"lb://service-v1\"))\n.route(r -> r.path(\"/api/v2/**\")\n.uri(\"lb://service-v2\"))\n.build();\n}\n灰度发布时还能结合权重，⽐如先把 10% 流量导到 v3，观察稳定后再全量。这时候路由规则要配合注册中⼼元数据，\n⽤ Nacos 或 Eureka 标记版本标签做条件路由。\n版本多了之后，别忘了统⼀⽂档聚合，可以⽤ Swagger + Gateway 做集中 API ⽂档⼊⼝，按版本分组展⽰。"
+    },
+    {
+      "id": "chapter-b43e8m-88",
+      "title": "⽹关层如何防⽌接⼝重放攻击？如果攻击者抓取了请求包进⾏重放，你如何识别和拦截？",
+      "body": "接⼝重放攻击的本质是同⼀个合法请求被多次提交，⽐如⽀付请求被重复发送。⽹关层要识别这种⾏为，关键在于判\n断请求的唯⼀性和时效性。\n⼀般⽤ 时间戳 + 唯⼀令牌（Nonce） 的组合来解决。客户端发起请求时带上当前时间戳和⼀个⼀次性随机串，⽹关收\n到后先校验时间戳是否在允许的时间窗⼝内（⽐如 5 分钟），超出直接拒绝。这⼀步能挡住⼤部分延迟重放。\n接着检查这个随机串是否已经处理过。可以⽤ Redis 记录已处理的 Nonce，设置过期时间略⻓于时间窗⼝，⽐如 6 分\n钟。每次请求到来先查 Redis，存在就说明是重放，拦截；不存在就写⼊，继续处理。\n// 伪代码⽰意\nif (Math.abs(now - request.timestamp) > 300) {\nthrow new InvalidRequestException();\n}\nString nonceKey = \"nonce:\" + request.nonce;\nif (redis.set(nonceKey, \"1\", 360, NX)) { // NX+过期时间实现分布式原⼦写\nproceed();\n} else {\nreject();\n}\n注意 Nonce ⽣成要⾜够随机，避免碰撞。像 Spring Cloud Gateway 或 Kong 这类⽹关，可以在全局过滤器⾥统⼀实\n现这套逻辑，所有流量都⾛⼀遍校验。\n整个过程压根不经过业务系统，脏活累活由⽹关扛住。只要 Redis 不挂，⼏万 QPS 的去重校验完全没问题。"
+    },
+    {
+      "id": "chapter-b43e8m-89",
+      "title": "如果配置中⼼挂了，各个微服务应该如何保证可⽤性？你会设计什么降级策略？",
+      "body": "配置中⼼挂掉时，微服务不能跟着⼀起瘫，得靠本地缓存和降级策略扛住。\n1）启动时把配置拉下来写到本地⽂件，⽐如 Apollo、Nacos 都⽀持持久化到 config-cache.json 这种⽂件。哪\n怕配置中⼼炸了，下次重启还能从本地加载上⼀次的配置，⾄少能起来⼀半。\n2）运⾏中⾛内存+定时刷新，客户端每隔 30 秒轮询⼀次，有更新就拉下来，同时更新本地⽂件。这样即使中间断个⼏\n⼗秒，内存⾥还有旧配置可⽤，服务不会⽴刻崩。\n3）加⼀层兜底开关，⽐如⽤ Spring Cloud 的 @RefreshScope ，配合 @Value(\"${xx:default}) 写默认值。\n⼀旦远程拿不到，直接⽤默认值顶上，保证不空指针。\n代码⽰例：\n@Value(\"${timeout.ms:500}\")\nprivate int timeout;\n这个 500 就是保命值，配置中⼼没了也压根不经过它。\n4）极端情况做熔断式降级，⽐如 Hystrix 或 Sentinel 拦住配置获取请求，失败超过阈值就直接返回缓存或静态策略，\n避免雪崩。\n核⼼是 本地缓存 + 默认值 + 熔断 三件套，让服务在没配置的情况下也能跑起来，只是功能可能弱⼀点，但别死。"
+    },
+    {
+      "id": "chapter-b43e8m-90",
+      "title": "如果让你实现⼀个分布式事务的补偿机制，应该注意哪些问题？补偿失败了怎么办？",
+      "body": "补偿机制本质是靠幂等性和状态机来兜底，不是简单回滚就完事了。分布式环境下⽹络抖动、任务重复、执⾏顺序错\n乱太常⻅，设计时得默认“补偿⼀定会失败”。\n1）每⼀步操作必须记录全局事务ID和分⽀状态，像 Seata 那样维护⼀个事务⽇志表。补偿动作不是⽆脑反向操作，⽽\n是先查当前状态，只有“已提交未补偿”才允许执⾏，避免重复扣款这类问题。\n2）补偿逻辑本⾝得异步重试，但不能死循环。⼀般⽤消息队列+延迟重试，⽐如 RocketMQ 的事务消息或者 Kafka 重\n试主题。第⼀次补偿失败，发个延迟消息5秒后重试，最多3次，再失败就进⼈⼯⼲预队列。\n3）系统要预留对账和修复⼊⼝。哪怕设计得再周全，极端情况还是会出问题。每天定时跑对账任务，⽐⽅说订单状态\n和账户余额不⼀致，就得能⼿动触发修复或导出异常单给运维。\n4）不要把补偿链拉得太⻓。超过5个服务的⻓事务，建议拆成多个短事务，每个阶段独⽴补偿，否则⼀环出问题整条\n链都卡住。\n最关键是别指望⼀次搞定，接受“最终⼀致性”，把监控、⽇志、重试、对账这⼀套基建配⻬，才能扛住真实场景的冲\n击。"
+    },
+    {
+      "id": "chapter-b43e8m-91",
+      "title": "分布式缓存中，如何实现⼀致性 Hash 算法？相⽐普通 Hash，它解决了什么问题？",
+      "body": "⼀致性 Hash 算法主要解决的是分布式缓存扩容缩容时，数据⼤规模迁移的问题。普通 Hash 做分⽚通常是\nhash(key) % N ，当节点数 N 变化时，⼏乎所有 key 的映射关系都会失效，导致缓存集体失效，后端数据库直接被\n击穿。\n⼀致性 Hash 把所有节点和 key 都映射到⼀个 0 到 2^32-1 的环形空间上。先对节点的标识（⽐如 IP+端⼝）做哈希，\n放在环上。请求到来时，对 key 哈希，顺时针找到第⼀个⼤于等于该哈希值的节点，就是⽬标节点。\n这样做的好处是，增删节点时只会影响相邻的⼀⼩段区间。⽐如加⼀个节点，只接管它前⼀个节点的⼀部分数据，其\n他节点基本不受影响。\n为了进⼀步避免数据倾斜，还会引⼊虚拟节点。每个物理节点在环上⽣成多个虚拟节点，分散位置，让分布更均匀。\nRedis Cluster 虽然不⽤⼀致性 Hash，但类似的逻辑体现在它的槽位分⽚设计⾥，⽽ Memcached 客户端⼴泛采⽤这\n种算法来实现弹性伸缩。\n1）节点变化时，只有部分 key 需要重定位\n2）虚拟节点提升负载均衡效果\n3）实际应⽤如 Twemproxy、Ketama 等客户端库都基于此实现\n相⽐普通 Hash，它让系统在扩缩容时能平滑过渡，压根不经过⼤规模数据迁移，扛住流量冲击。"
+    },
+    {
+      "id": "chapter-b43e8m-92",
+      "title": "灰度发布过程中，如何保证新旧版本数据的⼀致性？如果新版本有数据库结构变更怎么办？",
+      "body": "灰度发布时数据⼀致性最怕新旧版本对数据的理解不⼀致，尤其涉及数据库变更。核⼼是让数据结构演进对读写流量\n透明，整个过程要分阶段控制。\n1）先做写兼容：如果新版本要加字段，提前在⽼版本中以“预留字段”⽅式写⼊，但不使⽤。⽼版本忽略这些字段，\n新版本能读到就⾏。删除字段更简单，先别删，改成可空，逐步下线引⽤。\n2）读写分离过渡：⽤中间件⽐如 ShardingSphere 或⾃研路由，把写请求按规则分流。⽐如 95% ⽼版本写旧表，5%\n新版本写带新结构的表或新字段。读的时候根据来源决定查哪边，或者双写后统⼀读新表。\n3）双写迁移阶段：新旧版本同时写两套结构，⽤异步任务⽐对并补⻬差异。等数据追平，切全部写⼊新结构，旧逻辑\n只读不写。\n4）数据库变更⾛低⻛险⽅案：加索引⽤ Online DDL，像 MySQL 的 ALGORITHM=INPLACE ；改列类型先加新列，程\n序双写，迁移完成再下线旧列。\n代码层⾯，DAO 层抽象出版本适配器，不同版本⾛不同映射逻辑：\nif (version.equals(\"new\")) {\nsaveWithNewField(user);\n} else {\nsaveLegacy(user);\n}\n最后靠监控和熔断兜底，⼀旦数据校验失败快速回滚。整个过程宁可慢，也不能让脏数据扩散。"
+    },
+    {
+      "id": "chapter-b43e8m-93",
+      "title": "如何实现⼀个单点登录（SSO）系统？如果有多个⼦系统，⽤户只需登录⼀次即可访问所有系统",
+      "body": "单点登录的本质是⾝份信息的跨系统共享。⽤户在⼀处认证后，其他系统通过某种机制确认其⾝份，不再重复输⼊账\n号密码。\n最常⻅⽅案是基于 中⼼化的认证服务，⽐如⽤ OAuth2 + JWT 实现。⽤户⾸次访问⼦系统 A，发现未登录，跳转到统\n⼀的 SSO Server。登录成功后，Server ⽣成⼀个全局 Token（⽐如 JWT），并重定向回 A 系统。这个 Token 可以存\nCookie（主域名下）或前端存储。\n后续访问⼦系统 B 时，B 会检查本地是否有有效 Token，没有就再跳 SSO Server 验证。Server 发现⽤户已登录，直\n接签发新 Token 给 B，完成⽆感登录。整个过程依赖⼀次浏览器重定向完成⾝份同步。\n1）SSO Server 负责认证和签发 Token\n2）各⼦系统信任 SSO Server 的签名，只做校验不处理密码\n3）Token 过期时间要合理设置，⼀般⽐ session 稍⻓\n代码上，Spring Cloud Gateway + Spring Security OAuth2 是成熟组合。关键在于资源服务器配置：\n@Bean\npublic SecurityFilterChain filterChain(HttpSecurity http) throws Exception {\nhttp.authorizeHttpRequests(authz -> authz\n.anyRequest().authenticated()\n);\nhttp.oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));\nreturn http.build();\n}\n注意安全问题：Token 必须 HTTPS 传输，防⽌泄露；⽀持主动登出时，需要⼴播通知所有⼦系统清理会话。"
+    },
+    {
+      "id": "chapter-b43e8m-94",
+      "title": "SSO 系统中，如果认证中⼼挂了怎么办？如何保证已登录⽤户不受影响？",
+      "body": "认证中⼼挂了，最怕的是⽤户正在⽤的系统突然要你重新登录。其实关键在于，会话状态不要全靠认证中⼼实时验\n证。\n1） ⽤户登录后，认证中⼼发的不是⼀纸空⽂，⽽是带签名的 Token，⽐如 JWT。服务端拿到 Token 后，能⾃⼰校验\n真伪，压根不经过认证中⼼。这样就算它挂了，已登录⽤户访问业务系统照样能过。\n2） 本地缓存⼀层⽤户凭证信息也挺常⻅。像⽤ Redis 存⼀份 session 映射，TTL 设置成和 Token 过期时间⼀致。认\n证中⼼出问题时，靠这个缓存扛⼀阵，避免所有请求都堵住。\n3） ⾼可⽤层⾯，认证中⼼本⾝得做集群+主备切换。⽤ Keepalived 搞 VIP，或者上 Kubernetes 的 readiness probe\n⾃动摘除异常实例。别忘了数据库也得⾼可⽤，不然主从切不动⼀样歇菜。\n代码上简单说就是：\n// 校验 JWT 签名，不依赖远程调⽤\nif (jwtUtil.validate(token) && !jwtUtil.isExpired(token)) {\nString userId = jwtUtil.parseUserId(token);\n// 放⾏\n}\n图⽰⼀下⽤户访问流程：\n重点是：在线验证只发⽣在登录和 Token 刷新，⽇常访问靠的是 ⾃包含 Token + 本地校验。"
+    },
+    {
+      "id": "chapter-b43e8m-95",
+      "title": "如何设计⼀个接⼝签名验证机制？防⽌参数被篡改和重放攻击？",
+      "body": "接⼝签名和防重放，本质是解决两个问题：数据完整性和请求时效性。\n1）签名保证参数没被改过。客户端把所有请求参数按字典序拼接，加上 secretKey 做⼀次 HmacSHA256 或 MD5，⽣\n成 signature 放在 header 或参数⾥。服务端收到后，⽤同样的⽅式重新计算，对不上就直接拒绝。注意 secretKey 绝\n不能⾛⽹络，⼀般通过平台分配 accessKey/secretKey 对，双⽅离线持有。\n2）防重放靠时间戳 + 临时令牌（nonce）。每个请求带上 timestamp 和唯⼀ nonce，服务端校验 timestamp 与当前\n时间差不能超过 5 分钟，同时把 nonce 存进 Redis 做去重，有效期设为 5 分钟。只要重复的 nonce 在窗⼝期内出现第\n⼆次，⽴⻢判定为重放攻击。\n3）典型流程像⽀付宝、微信⽀付的 API 调⽤就是这么⼲的。你⾃⼰做系统间对接，⽐如订单中⼼对外暴露创建接⼝，\n就必须加这层保护，不然别⼈抓个包改个价格就能下单。\n// 签名⽰例：Map 已按 key 排序\nString sign = HmacUtils.hmacSha256Hex(secretKey, sortedParams.entrySet().stream()\n.map(e -> e.getKey() + \"=\" + e.getValue())\n.collect(Collectors.joining(\"&\")));\n4）Redis 去重建议⽤ setNx 加过期时间，别⽤ setEx，避免原⼦性丢失。如果 QPS ⾼，可以考虑布隆过滤器本地缓存\n⼀层已⻅ nonce，减少 Redis 查找压⼒，但要注意误判和节点间状态同步问题。"
+    },
+    {
+      "id": "chapter-b43e8m-96",
+      "title": "接⼝中的敏感数据（如⾝份证号、⼿机号）应该如何加密传输和存储？",
+      "body": "接⼝传输和存储敏感数据，不能只靠前端加密，得端到端⼀起上措施，否则容易出事。\n1） 传输层必须⽤ HTTPS，这是底线。TLS 加密能防⽌中间⼈窃听，所有包含⾝份证、⼿机号的请求都得⾛\nhttps:// ，HTTP 直接⼲掉。\n2） 敏感字段在数据库⾥不能明⽂存。⼀般做法是 加密存储 或 脱敏存储。如果是必须还原的场景，⽐如实名认证，可\n以⽤ AES 对称加密，密钥交给 KMS 管理，应⽤不硬编码密钥。像⾝份证号这种，也可以只存哈希（如 SHA-256 +\nsalt）⽤于⽐对，但注意防彩虹表。\n3） 接⼝返回时做逻辑脱敏。⽐如⼿机号显⽰成 138****1234 ，后四位保留或全掩码，前端不处理，由后端统⼀过\n滤。Spring 可以⽤ Jackson 的 @JsonSerialize(using = SensitiveDataSerializer.class) 拦⼀下。\npublic class SensitiveDataSerializer extends JsonSerializer<String> {\n@Override\npublic void serialize(String value, JsonGenerator gen, SerializerProvider sp)\nthrows IOException {\nif (value == null) return;\nif (value.length() == 11) {\ngen.writeString(value.replaceAll(\"(\\\\d{3})\\\\d{4}(\\\\d{4})\", \"$1****$2\"));\n} else {\ngen.writeString(value);\n}\n}\n}\n4） ⽇志⾥也别打明⽂。AOP 拦参数，把 idCard 、 phone 这类字段⾃动脱敏再写⼊ ELK。\n整个链路：HTTPS 传 → 后端解密 → 业务处理 → 存数据库前加密/哈希 → 查询时按需解密或⽐对 → 返回前脱敏 → ⽇\n志再过滤。每⼀步都得卡住，少⼀个环节都可能泄露。"
+    },
+    {
+      "id": "chapter-b43e8m-97",
+      "title": "加密后的数据怎么⽀持模糊搜索？",
+      "body": "加密数据要⽀持模糊搜索，本质是在不解密的前提下对密⽂做部分匹配，这事⼉本⾝就挺拧巴。因为标准加密算法要\n求密⽂不可预测，相同明⽂每次加密结果都不同，直接查等于都不⾏，更别说模糊了。\n想搞这个，得换思路。常⻅做法是引⼊ 确定性加密 或 可搜索加密 机制。\n1）确定性加密：相同明⽂ + 相同密钥 → 相同密⽂。这样你查 \"张%\" 就能转成对密⽂前缀的匹配。但代价是泄露了数\n据模式，⽐如两个⽤户姓⼀样，攻击者能看出来。MySQL 的字段级加密如果配成 deterministic mode 就是这么⼲\n的。\n2）可搜索加密（Searchable Encryption）更⾼级点。⽐如⽤ 陷⻔函数 ⽣成关键词的“搜索令牌”，数据库拿着令牌\n去查预先构建的加密索引。像 CryptDB 就⽤了多层加密，把 =、<、LIKE 操作对应的字段分别加密，让查询能在特定\n条件下穿透。\n3）实际落地更多是妥协⽅案：把⾼频搜索词做哈希或加密后存个副本来建索引，或者⼲脆把模糊查的场景放应⽤层解\n密后处理。Elasticsearch 配合 Vault 做字段加密时，有些公司就选择只对精确查询字段加密。\n代码上没统⼀ API，但逻辑类似：\nString encrypted = encrypt(\"张三\", key); // 确定性加密\nString token = buildSearchToken(\"张%\"); // ⽣成前缀令牌\n// 查库：WHERE encrypted_name LIKE (token)\n总之，真要端到端安全，模糊搜很难做；⼤多数系统在性能和安全之间折中，挑⼀部分字段降级保护来换取可⽤性。"
+    },
+    {
+      "id": "chapter-b43e8m-98",
+      "title": "如何防⽌接⼝被恶意刷量？除了限流，还有哪些防护⼿段？",
+      "body": "接⼝防刷不只是加个限流就完事，得层层设防。限流确实是最基础的⼀环，⽐如⽤ Redis + Lua 实现滑动窗⼝，每秒限\n制单⽤户最多 10 次调⽤，超过直接拒绝。\n但攻击者会绕过，⽐如换 IP、模拟合法请求头，这时候就得上别的⼿段。\n1）⾝份识别要更细粒度。别只靠⽤户 ID 或 IP，IP 容易伪造。可以把设备指纹、User-Agent、Token ⾏为模式⼀起打\n标，⽤ Redis 做短期⾏为记忆。异常设备直接进⿊名单。\n2）验证码是终极拦截。⾼⻛险操作⽐如登录、注册、下单，触发阈值后弹验证码，⽤极验或阿⾥云⼈机验证，机器脚\n本基本搞不定。\n3）业务逻辑加反常判断。⽐如⼀个⽤户 1 秒内连点 5 次提交，但每次间隔都精确到毫秒级，这⼈肯定不是⼈。后台可\n以标记为可疑，甚⾄延迟响应。\n4）接⼝签名防重放。所有请求带签名，timestamp + nonce 防⽌请求被重复发送。服务端校验时间戳偏差不超过 5 分\n钟，⽼请求直接丢。\n5）前端埋点辅助⻛控。通过 JS 埋点收集⿏标轨迹、点击时序，上传到⻛控系统做模型判断。像字节的“⻛控中\n台”就这么⼲。"
+    },
+    {
+      "id": "chapter-b43e8m-99",
+      "title": "如何实现⼀个滑动验证码功能？如何防⽌被机器识别破解？",
+      "body": "滑动验证码的核⼼是⽣成⼀个带缺⼝的背景图和⼀个滑块，⽤户拖动滑块到缺⼝位置完成验证。关键点在于⾏为特征\n和服务端校验。\n1）前端⽣成⼀张图⽚，⽤ Canvas 画出⼀个不规则的缺⼝（⽐如半圆形），同时⽣成对应的滑块图。这个缺⼝形状每\n次都要随机，不能固定模板。\n2）⽤户拖动滑块时，记录⿏标移动轨迹，包括时间戳、坐标点、加速度等。这些数据会⼀起提交给后端，不是只传最\n终位置。\n3）后端不光看位置对不对，还要分析⾏为。真实⽤户会有犹豫、抖动、变速，⽽机器往往是匀速直线拖动。可以⽤简\n单规则判断，⽐如：\n轨迹点少于 10 个，⼤概率是机器\n平均速度超过 50px/100ms，可疑\n轨迹过于平滑，不符合⼈类操作\n4）增加⼲扰项，⽐如背景图加⼊噪声点、扭曲变形，滑块边缘做模糊处理，防⽌图像识别直接匹配。\n5）服务端每次⽣成的图都绑定⼀个⼀次性 token，⽤完即废，防重放。token 和轨迹数据⼀起存 Redis，过期时间设\n为 5 分钟。\n6）可以引⼊⻛控系统，⽐如同⼀ IP 短时间内失败超过 5 次，触发⼆次验证或封禁。\n整个流程⾥，前端负责采集⾏为数据，后端做综合决策。像极验、腾讯云滑块都是这么⼲的，只是他们模型更复杂，\n会⽤机器学习判断真⼈概率。"
+    },
+    {
+      "id": "chapter-b43e8m-100",
+      "title": "短信验证码如何防⽌被恶意轰炸？如果有⼈不断请求发送验证码，你会如何限制？",
+      "body": "防⽌短信验证码被恶意请求，关键在于限流和增加攻击成本，单纯靠业务逻辑拦不住⾼频打码。\n1） 接⼝层做基础限流。⽐如⽤ Redis 记录 IP + ⼿机号的请求频次，同⼀ IP 短时间内请求超过 5 次就封 10 分钟。\nSpring Cloud Gateway 或 Nginx 都能做这层拦截，压根不经过后端服务。\n2） 增加前置验证步骤。⽤户点“发送验证码”前，先过⼀道图形验证码（reCAPTCHA 或阿⾥云滑块），机器脚本很\n难批量通过。这招直接卡住 80% 的⾃动化⼯具。\n3） ⼿机号维度限制更关键。同⼀个⼿机号，1 分钟内只能发 1 次，1 ⼩时最多 5 次，⼀天不超过 10 次。这些规则全\n⽤ Redis 维护计数，key 设为 verify_code:send_count:{phone} ，带 TTL ⾃动清理。\n4） 加点⾏为分析。⽐如新设备⾸次请求、短时间内切换多个⼿机号，这些异常⾏为可以触发⻛控模块（类似⽹易易\n盾），直接拦截或⼈⼯审核。\n代码上核⼼是原⼦操作：\nString key = \"sms:count:\" + phone;\nLong count = redisTemplate.opsForValue().increment(key, 1);\nif (count == 1) {\nredisTemplate.expire(key, 1, TimeUnit.HOURS);\n}\nif (count > 5) {\nthrow new RuntimeException(\"发送太频繁\");\n}\n真正扛住轰炸的，其实是把这些策略组合起来，单点防御很容易被绕开。"
+    },
+    {
+      "id": "chapter-b43e8m-101",
+      "title": "如何⽤消息队列实现延迟任务？⽐如订单30分钟未⽀付⾃动取消？",
+      "body": "⽤消息队列做延迟任务，关键不是消息队列本⾝有多“聪明”，⽽是怎么设计流程让它能“卡住”消息到指定时间再处\n理。\n⼀般有三种做法，最常⽤的是延迟消息 + 死信队列这套组合拳。⽐如你⽤ RabbitMQ，发个订单未⽀付的消息，设置\nTTL 为 30 分钟。这期间消息压根不经过消费者，就躺在队列⾥“睡觉”。TTL 到了⾃动过期，被转发到绑定的死信交\n换机，再路由到真正的取消订单队列，这时候消费者才拿到消息去执⾏关单逻辑。\n// 发送⼀条带TTL的消息，30分钟后过期进⼊死信队列\nAMQP.BasicProperties props = new AMQP.BasicProperties.Builder()\n.expiration(\"1800000\") // 30分钟毫秒\n.build();\nchannel.basicPublish(\"order.exchange\", \"order.unpaid\", props, messageBodyBytes);\n第⼆种是⽤ RocketMQ 的原⽣延迟消息，它⽀持 18 个延迟等级，⽐如 1s、5s、1m 直到 2h。你发消息时指定\nsetDelayTimeLevel(6) 就对应 30 分钟，Broker 会⾃动帮你调度。\n第三种是外接调度系统，⽐如把任务存数据库，配合 xxl-job 每分钟扫⼀次要触发的任务。但这已经不算纯靠消息队列\n了，适合复杂定时场景。\n要注意的是，RabbitMQ 的 TTL 是“最多等这么久”，如果队列积压，前⾯的消息没处理完，后⾯即使过期了也得排\n队，可能不准。真要⾼精度，得上时间轮算法，或者⽤ Redis ZSet 按时间戳存，定时轮询。"
+    },
+    {
+      "id": "chapter-b43e8m-102",
+      "title": "什么是死信队列？在什么场景下会⽤到？如何设计死信队列的处理机制？",
+      "body": "消息消费失败了不能⼀直卡着，系统需要⼀种机制来处理这些“处理不了”的消息，死信队列就是⼲这个的。当消息\n在正常队列中被拒绝、超时或重试次数超过阈值后，会被⾃动投递到⼀个特殊的队列，这就是死信队列（DLQ）。\n1） 消息变成死信的常⻅情况：消费者显式拒收（NACK）、消息过期、队列满溢、重试达到上限。⽐如⽤ RabbitMQ\n时，可以配置 x-dead-letter-exchange 来指定死信转发规则。\n2） 典型使⽤场景包括：订单⽀付超时后的异常处理、数据清洗时遇到格式错误的消息隔离、防⽌恶意消息导致消费者\n崩溃。像 Kafka 的重试机制配合独⽴ topic 做死信记录就很常⻅，RocketMQ 也有类似机制。\n3） 死信队列本⾝不解决业务问题，它是个“缓冲池”。真正的处理机制要靠后续流程。⼀般做法是启动专⻔的 DLQ 消\n费者，把这些消息落库或发到监控平台，⼈⼯介⼊或⾃动分析原因。也可以结合定时任务做周期性重放尝试。\n4） 设计时注意三点：死信消息要保留原始上下⽂（⽐如头信息），避免丢失关键数据；要有告警联动，⽐如接⼊\nPrometheus + Alertmanager 实时通知；定期清理已处理的死信，防⽌堆积。"
+    },
+    {
+      "id": "chapter-b43e8m-103",
+      "title": "让你设计⼀个 HashMap ，怎么设计？",
+      "body": "设计⼀个 HashMap，重点是解决两个问题：散列均匀和冲突处理。\n1）先定结构：数组 + 链表 + 红⿊树。数组是主⼲，每个桶存⼀个链表，当链表⻓度超过 8 且数组⻓度⼤于 64，就转\n成红⿊树，避免查找退化到 O(n)。\n2）散列函数不能直接⽤ key 的 hashCode()，得⼆次扰动。⽐如 Java ⾥把⾼ 16 位和低 16 位异或⼀下，让⾼位也参\n与计算，减少碰撞概率。\n3）容量必须是 2 的幂。这样取模操作可以变成位运算 hash & (length - 1) ，快得多。扩容时也是翻倍增⻓，\n⽼数据要么原位置，要么⾼位多 1，迁移起来也快。\n4）负载因⼦默认 0.75 是个经验值。太⼩浪费空间，太⼤碰撞多。如果业务知道数据量，最好初始化时指定容量，避\n免频繁扩容。\n5）key 必须不可变，尤其是 String 和 Integer 这种天然不可变类最合适。要是 key 变了，hashCode 结果变了，再\nget 就找不到，数据就“丢了”。\n代码核⼼就是 put 流程：\nint hash = hash(key);\nint index = hash & (table.length - 1);\n// ⾛ table[index] 查找，有就覆盖，⽆就插⼊\n// 链表转树、扩容都在这判断\n常⻅坑是⾃定义对象做 key 没重写 hashCode 和 equals，结果放进去拿不出来。这两个⼀定得同时重写，不然逻辑乱\n套。"
+    },
+    {
+      "id": "chapter-b43e8m-104",
+      "title": "让你设计⼀个线程池，怎么设计？",
+      "body": "设计线程池关键不是堆代码，⽽是理清楚任务⽣命周期和资源控制的边界。你得先想明⽩⼏个事：任务来了放哪？线"
+    },
+    {
+      "id": "chapter-b43e8m-105",
+      "title": "程怎么创建？满了怎么办？",
+      "body": "线程池本质是⽣产者-消费者模型。任务提交进来不直接开线程，⽽是放进⼀个阻塞队列。核⼼线程数\n（corePoolSize）就像固定班底，⼀直活着；超过这部分的叫⾮核⼼线程，空闲时间⻓了就回收。\n1）任务来了，优先⽤核⼼线程处理\n2）核⼼都忙，任务进队列排队\n3）队列也满，才开⾮核⼼线程顶上\n4）总线程数到上限（maximumPoolSize），执⾏拒绝策略\n拒绝策略别忽略，常⻅有四种：抛异常、丢任务、调⽤者⾃⼰处理、丢掉最⽼的任务重试。\nnew ThreadPoolExecutor(\n2, // corePoolSize\n4, // maxPoolSize\n60L, // 空闲存活时间\nTimeUnit.SECONDS,\nnew LinkedBlockingQueue<>(100), // 队列容量\nExecutors.defaultThreadFactory(),\nnew ThreadPoolExecutor.CallerRunsPolicy() // 拒绝策略\n);\n队列选型很重要。ArrayBlockingQueue 有界防爆内存，LinkedBlockingQueue 容量⼤但可能堆积过多。线上⼀般不\n⽤ Executors ⼯⼚⽅法，容易踩坑，⽐如 newFixedThreadPool ⽤的⽆界队列，任务太多直接把堆撑爆。\n拒绝策略和队列容量是线上调参的重点，得结合业务 TP99 和峰值流量来定。"
+    },
+    {
+      "id": "chapter-b43e8m-106",
+      "title": "让你设计⼀个消息队列，怎么设计？",
+      "body": "消息队列设计得先想清楚它的核⼼职责：收、存、发。重点是这三个环节怎么做到⾼吞吐、低延迟、不丢消息。\n1）接收端要扛住⼤量⽣产者写⼊，可以⽤多分区（Partition）机制，像 Kafka 那样把⼀个 topic 拆成多个 queue，分\n散到不同节点上并⾏写⼊。⽹络层⽤ Netty 做 Reactor 多线程模型，避免 IO 阻塞。\n2）存储不能直接写数据库，太慢。得先写内存缓存加 WAL（Write Ahead Log），⽐如 mmap ⽂件映射，数据先刷到\nPageCache，异步批量落盘。这样写⼊⼏乎压根不经过磁盘，99% 的请求都在内存完成。\n3）消费模型通常⽤拉取（Pull）⽽不是推送（Push），让消费者⾃⼰控制节奏，避免被压垮。配合 offset 机制记录消\n费位置，⽀持重试和回溯。\n4）如果要保证不丢消息，就得在写⼊时做副本同步，⽐如双写或 Raft 协议，等⾄少两个节点落盘才返回成功。但这\n样延迟会上去，所以是否开启看业务需求。\n5）路由元信息可以交给外部组件管理，⽐如⽤ ZooKeeper 或 Nacos 维护 broker 和 topic 的映射关系。\n代码层⾯，核⼼是⼀个队列数组 + 原⼦指针：\nclass SimpleQueue {\nprivate final Message[] buffer;\nprivate volatile long writePos, readPos;\n}\n整个链路的关键路径必须⽆锁化设计，⽐如⽤ RingBuffer 或 CAS 操作来⽀撑⼗万级 QPS。"
+    },
+    {
+      "id": "chapter-b43e8m-107",
+      "title": "让你设计⼀个 RPC 框架，怎么设计？",
+      "body": "先想清楚 RPC 的本质，就是让远程调⽤像本地调⽤⼀样简单。关键在于把“调哪⼉”、“传什么”、“怎么传”、“结果怎\n么拿”这四件事搞定。\n1）服务暴露与发现\n服务启动时得把⾃⼰的接⼝、IP、端⼝注册到注册中⼼，⽐如 ZooKeeper 或 Nacos。消费者去上⾯拉取可⽤的提供者\n列表，缓存下来，避免每次调⽤都查。\n2）动态代理拦截调⽤\n你在代码⾥写 userService.getUser(1) ，其实是个接⼝，没有实现。框架通过 JDK 动态代理或 ByteBuddy ⽣\n成⼀个代理对象，⼀调⽤就进到 InvocationHandler，把⽅法名、参数抓出来。\n3）⽹络通信选型\n⼀般⽤ Netty 做传输层，性能好，异步⾮阻塞。序列化协议可以选 Protobuf、Hessian 或 JSON，Protobuf 体积⼩、\n速度快，跨语⾔也⽅便。\n4）请求唯⼀标识与异步等待\n每个请求发出去前打上唯⼀ ID（⽐如原⼦递增），放进 ConcurrentMap，线程⽤ CountDownLatch 挂着等结果。响应\n回来时根据 ID 找到对应的等待线程，唤醒并返回结果。\n5）容错与负载均衡\n如果节点挂了，得有重试机制，配合负载均衡策略（随机、轮询、⼀致性 Hash）选下⼀个节点。超时时间必须设，不\n然线程全卡死。\n别忘了埋点监控，⽐如⽤ SkyWalking 记录调⽤耗时。⼀开始不⽤搞得太重，先把“能通”做到位，再加路由、限\n流、熔断这些脏活累活。"
+    },
+    {
+      "id": "chapter-b43e8m-108",
+      "title": "让你设计⼀个短链系统，怎么设计？",
+      "body": "短链系统本质是把⼀个⻓ URL 映射到⼀个短字符串，核⼼挑战是怎么⽣成这个短字符串，并且能反向查回去。\n1）⽣成策略上，⼀般不⽤⾃增 ID 直接转成 62 进制（a-z, A-Z, 0-9），因为容易被遍历猜出。更稳妥的是⽤ 分布式唯⼀\nID ⽣成，⽐如 Snowflake 算法⽣成 64 位 long，再转成 62 进制字符串，⻓度通常 6~8 位，够⽤还不重复。\n2）存储结构就是个 key-value，短码做主键，存原始 URL 和过期时间。读请求远多于写，所以得靠缓存扛压。Redis\n是⾸选，先查缓存，没命中再去 MySQL 或 TiDB 查。写的时候记得双写⼀致，删缓存⽽不是更新，避免脏数据。\n3）跳转接⼝要快，302 重定向就⾏，响应头 Location 填原链接。注意短码⼤⼩写敏感问题，建议统⼀转⼩写处理。\n4）防刷和限流不能少。同⼀个 IP 短时间内频繁请求不同短链，可能是爬⾍，可以⽤ Redis 记录访问频次，结合滑动\n窗⼝限流。\n5）扩展功能⽐如统计点击量，别直接改主表，会锁⾏。⽤ Kafka 把点击事件异步发出去，后端消费落 HBase 或\nClickHouse 做分析。\n整个系统最脏活累活在 ID ⽣成和缓存⼀致性，其他都是常规操作。美团、微博的短链都这么搞。\n假设有⼀个 1G ⼤的 HashMap，此时⽤户请求过来刚好触发它的扩容，会怎样？让你改造下"
+    },
+    {
+      "id": "chapter-b43e8m-109",
+      "title": "HashMap 的实现该怎样优化？",
+      "body": "1G 的 HashMap 已经远超常规使⽤场景，这时候扩容带来的问题会⾮常致命。HashMap 扩容时需要重新计算每个元\n素的桶位置，也就是 rehash，并且要申请⼀块更⼤的内存空间来复制所有数据。\n这个过程是全量同步的，意味着整个 Map 在扩容期间基本不可⽤，CPU 会飙⾼，GC 压⼒剧增。⼀次扩容可能持续⼏\n百毫秒甚⾄更久，对于在线服务来说就是雪崩前兆。⽽且 1G 数据很可能导致 Young GC 晋升失败或直接触发 Full\nGC，系统停摆。\n再者，这么⼤的单机缓存其实违背了分布式缓存的设计原则。你应该考虑⽤ Caffeine 或者本地缓存+Redis 集群模式\n来拆分数据，避免单点压⼒。\n如果⾮得优化 HashMap 本⾝，可以参考 ConcurrentHashMap 的思想：把⼀个⼤的 hash 表拆成多个 segment，扩\n容时只扩压⼒⼤的 segment，实现渐进式扩容。或者像 Go map 那样⽀持增量扩容，⽼表和新表共存，通过指针标记\n逐步迁移，请求落到⽼表就顺⼿搬⼏个 entry 过去，这样每次操作只承担⼀点点迁移成本，⽽不是⼀次性搞死。\n另⼀个思路是引⼊外部存储分级，⽐如⽤ off-heap 内存（类似 Ehcache 的堆外模式）或者 mmap ⽂件映射，减少对\nJVM 堆的压⼒。\n这种惰性迁移机制能让扩容从“集中⻛暴”变成“细⽔⻓流”。"
+    },
+    {
+      "id": "chapter-b43e8m-110",
+      "title": "让你实现⼀个订单超时取消功能，怎么设计？",
+      "body": "订单超时取消本质是解决“状态定时变迁”问题，关键在于⾼效触发和幂等处理。直接轮询数据库会把系统搞死，得\n靠异步化+延迟消息。\n1）最稳的⽅案是⽤ RabbitMQ 死信队列。订单创建时发个普通消息到 TTL 队列，设置过期时间⽐如 30 分钟。时间⼀\n到⾃动转移到 DLX 绑定的业务队列，消费者接到消息就查订单状态，如果是待⽀付就关单。这个机制利⽤中间件保\n底，哪怕服务重启也不丢事件。\n2）如果公司⽤阿⾥云技术栈，RocketMQ 4.3+ 的延迟消息更直接。⽀持 18 个级别延迟（1s 到 2h），下单成功后发个\nlevel=6（默认 10min）的消息，消费端统⼀处理超时逻辑。注意别⽤早期版本，⽼ RocketMQ 延迟等级少得可怜。\n3）纯内存场景可以⽤ Redis + Lua 脚本。订单写⼊时 zadd orders_timeout timestamp order_id，后台起个线程每\n秒 zrangebyscore 拿到期任务。但要注意 Redis 故障可能丢数据，适合对⼀致性要求不⾼的场景。\n4）千万别⽤ JDK Timer 或 ScheduledExecutorService 做分布式定时任务。节点⼀多直接重复执⾏，⽽且挂了就没⼈\n⼲活。\n代码上记得加分布式锁，防⽌超时消息被多次消费导致重复关单。处理前先判断当前状态是不是“未⽀付”，是的话才\n更新为“已关闭”，保证操作幂等。"
+    },
+    {
+      "id": "chapter-b43e8m-111",
+      "title": "让你实现⼀个分布式单例对象，如何实现？",
+      "body": "分布式环境下不存在传统意义上的单例，因为 JVM 隔离了内存空间。要实现⼀个全局唯⼀的对象访问，本质是保证某\n个资源或⾏为在集群中被唯⼀控制。\n1）最直接的思路是借助外部存储做协调，⽐如⽤ Redis 的 SET key value NX 命令抢锁，抢到的节点初始化对象\n并对外提供服务，其他节点作为备⽤或只读消费者。这种⽅式简单可靠，适合配置中⼼、定时任务调度这类场景。\n2）ZooKeeper 也是常⻅选择，利⽤临时顺序节点和 Watcher 机制选举出主节点。像 Dubbo 的注册中⼼、Kafka 的控\n制器（Controller）都这么⼲。⼀旦主节点宕机，Watcher 会通知从节点重新竞选，实现⾼可⽤的“伪单例”。\n3）注意这种模式不是真的让对象跨进程共享，⽽是通过协调机制确保同⼀时间只有⼀个实例在⼯作。如果业务需要状\n态同步，还得配合消息队列⽐如 RocketMQ ⼴播状态变更。\n代码上不⽤⾃⼰轮⼦，可以直接⽤ Curator 的 LeaderLatch 或 LeaderSelector 实现主从选主：\nLeaderSelector selector = new LeaderSelector(client, \"path\", (leader) -> {\n// 成为 leader 后执⾏的逻辑，相当于单例初始化\ninitSingletonService();\n});\nselector.start();"
+    },
+    {
+      "id": "chapter-b43e8m-112",
+      "title": "如果没有内存限制，如何快速、安全地将 1000 亿条数据插⼊到 HashMap 中？",
+      "body": "如果没有内存限制，如何快速、安全地将 1000 亿条数据插⼊到 HashMap 中？"
+    },
+    {
+      "id": "chapter-b43e8m-113",
+      "title": "压根不可能把 1000 亿条数据塞进⼀个 HashMap，哪怕内存⽆限也不该这么⼲。原因很简单，HashMap 是单机内存",
+      "body": "型数据结构，维护这么⼤的哈希表，光是扩容时的 rehash 就能把 CPU 搞死，更别说并发访问时的锁竞争和 GC 压\n⼒。\n真正能扛住这种规模的，得靠分布式存储。⽐如⽤ ⼀致性哈希 把数据分散到多个节点，每个节点只存⼀部分，像\nRedis Cluster 或者 Cassandra 就是这么设计的。你要是⾮得“插⼊”，其实是在往分布式集群⾥写⼊，背后是分⽚、\n路由、持久化⼀套机制在兜底。\n再退⼀步，如果只是临时处理这批数据，可以考虑外部排序或分批处理。⽐如⽤ MapReduce 模型，先把数据按 key\n分段，每段本地建⼩ HashMap 处理，最后合并结果。Google 的 Bigtable 和 Hadoop 都是这么玩的。\n代码上你不会看到 put(1000亿次)，⽽是类似这样的逻辑：\n// 伪代码：分⽚写⼊\nfor (DataBatch batch : hugeDataSet) {\nNode node = router.route(batch.key);\nnode.send(batch); // 发送到对应节点处理\n}\n整个过程根本不会在⼀台机器上维护全量映射，否则任何操作都会变成 O(n) 的灾难。"
+    },
+    {
+      "id": "chapter-b43e8m-114",
+      "title": "让你设计⼀个⽂件上传系统，怎么设计？",
+      "body": "⽂件上传系统看着简单，但真要扛住⼤流量、⼤⽂件、⾼并发，得把每个环节都抠细了。\n先说整体思路，别⼀上来就写代码。⽤户上传⼀个⽂件，从浏览器点“提交”开始，这个请求会经过 Nginx 做前置处\n理，⽐如限制⼤⼩、防恶意请求。Nginx 可以直接存⼩⽂件到磁盘，或者⽤ proxy_pass 转发给后端服务。⼤⽂件的\n话，前端最好做切⽚，⽐如每个 5MB，这样断点续传才有戏。\n后端接收到分⽚后，不能直接写本地磁盘，因为服务⼀扩容就挂了。得统⼀存到对象存储⾥，⽐如 MinIO 或者阿⾥云\nOSS。分⽚上传完，再通知服务端合并。合并这⼀步其实可以由对象存储⾃⼰完成，⽐如 OSS 的 multipart upload 接\n⼝，你只要传完所有分⽚，发个 complete 请求就⾏。\n数据库⾥只存元信息：⽂件名、⼤⼩、存储路径、分⽚总数、MD5 校验值。MD5 很关键，上传完⽐对⼀下，能发现传\n输错误。如果要做秒传，就先查⼀下这个 MD5 有没有⼈传过，有就直接复⽤。\n断点续传的实现也不难。前端上传前先问服务端：“我这个⽂件 ID 的第 3 ⽚传了吗？” 服务端查⼀下已上传的分⽚列\n表，告诉前端哪些没传，接着传就⾏。\n整个流程其实是异步的。你可以把上传任务丢进消息队列，⽐如 Kafka，让下游消费去做病毒扫描、转码、缩略图⽣\n成这些脏活累活。\n别忘了限流和安全。同⼀个⽤户单位时间上传次数要控，⽂件类型要⽩名单过滤，防⽌上传 .jsp 这种脚本。"
+    },
+    {
+      "id": "chapter-b43e8m-115",
+      "title": "让你设计⼀个分布式 ID 发号器，怎么设计？",
+      "body": "分布式 ID 发号器的关键是⽣成全局唯⼀、趋势递增、⾼可⽤且低延迟的 ID。⼀般来说，会结合多种策略来满⾜不同场\n景。\n1）最简单的⽅案是⽤数据库⾃增主键，但单点瓶颈明显，扛不住⾼并发。可以改⽤分段预分配，⽐如每个应⽤实例从\n数据库⼀次性拿 1000 个 ID，本地⾃增，⽤完再取，减少 DB 压⼒。像美团的 Leaf 就是这么⼲的。\n2）纯内存⽣成常⻅的是 雪花算法（Snowflake），64 位 Long 型，包含时间戳、机器 ID、序列号。时间戳保证趋势递\n增，机器 ID 区分节点，序列号解决毫秒内并发。压根不经过数据库，性能极好，TPS 能到⼏⼗万。\n// 简化版 Snowflake 核⼼逻辑\nlong id = ((timestamp << 22) | (workerId << 12) | sequence);\n但要注意时钟回拨问题，如果系统时间往回调，可能产⽣重复 ID。⼀般做法是等待或抛异常。\n3）如果对 ID ⽆序性有要求，可以⽤ UUID，但字符串太⻓，存储和索引效率差，不适合做数据库主键。\n4）更⾼阶的做法是混合型，⽐如 Leaf 同时⽀持号段模式和 Snowflake 模式，通过 ZooKeeper 或 Etcd 做 worker ID\n分配和⾼可⽤协调。\n选哪种⽅案，得看你的 QPS、是否允许间隙、对单调性的要求。⼤部分业务系统⽤号段 + 分布式协调服务就能搞定。"
+    },
+    {
+      "id": "chapter-b43e8m-116",
+      "title": "如何设计⼀个秒杀功能？",
+      "body": "秒杀本质是⽤技术⼿段把瞬时超⼤并发转化成系统能处理的量级，关键在于“削峰”和“前置”。\n1）流量层直接拦截⽆效请求。Nginx ⽤ Lua 做本地限流，同⼀⽤户每秒只放⾏ 1 次请求，再多直接 503。Redis 集群\n预热商品库存，key 设成 seckill:stock:{itemId} ，值为原⼦整数，前端按钮灰化后仍可能被绕过，所以每扣\n减都必须⾛ DECR 并判断⾮负。\n2）异步化减少数据库冲击。⽤户中签后写 Kafka，消息消费端才真正落订单到 MySQL。这样数据库只扛住最终⼀致\n性写⼊，峰值写⼊从 10w+/s 降到⼏千/s，MySQL 配合分库分表就能扛住。\n3）缓存热点数据。商品详情、活动规则全放 Redis，⻚⾯静态化，CDN 托管前端资源。下单接⼝不做任何远程调⽤，\n所有校验在本地完成。\n4）避免超卖的核⼼是库存扣减原⼦性。Redis 扣库存 + 消息队列异步下单，两个动作必须绑定成⼀个逻辑单元。可以\n⽤ Lua 脚本保证原⼦性，脚本返回成功才发 MQ。\n压测要覆盖真实场景，⽐如⽤ JMeter 模拟 5w 并发抢 100 件商品。上线前做全链路压测，重点看 Redis 和 Kafka 的负\n载。⼀般系统按 3 倍冗余设计容量，但秒杀这种极端场景，前端拦截掉 90% 以上请求才是正解。"
+    },
+    {
+      "id": "chapter-b43e8m-117",
+      "title": "怎么分析 JVM 当前的内存占⽤情况？OOM 后怎么分析？",
+      "body": "分析 JVM 内存占⽤，第⼀步是看整体分布。⽤ jstat -gc <pid> 能实时看到年轻代、⽼年代、元空间和 GC 执⾏\n次数、耗时，⼀般观察 30 秒以上，判断是否有频繁 GC 或内存缓慢增⻓。\n接着⽤ jmap -heap <pid> 查看堆内存的详细配置和使⽤情况，⽐如初始堆、最⼤堆、各区实际使⽤量。如果发现\n⽼年代使⽤率⻓期超过 70%，就得警惕了，可能快 OOM 了。\n怀疑有对象泄漏时， jmap -dump:format=b,file=heap.hprof <pid> 抓取堆转储⽂件，然后⽤ Eclipse MAT\n或 JVisualVM 分析。MAT 可以快速找出“主导集”（Dominator Tree），定位谁占了最多内存，⽐如某个缓存 Map 持\n有上百万对象。\nOOM 后分析也靠 dump ⽂件，但得先确保加了启动参数：\n-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/path/to/dumps\n这样 OOM 时会⾃动⽣成 dump，不然是事后诸葛也搞不定。\n代码⾥也可以主动触发： jcmd <pid> GC.run_finalization 或⽣成 dump 辅助排查。\n线上服务建议加上 -XX:+PrintGCDetails -Xlog:gc*:file=gc.log ，GC ⽇志能帮你回溯 OOM 前的征兆，⽐\n如连续⼏次 Full GC 后内存还是下不来，基本就是泄漏了。\n如果发现 Redis 内存溢出了？你会怎么做？请给出排查思路和解决⽅案\n发现 Redis 内存溢出，别慌，先搞清楚是物理内存撑爆了，还是达到了 maxmemory 配置上限。这两个情况表现不⼀\n样，处理⽅式也不同。\n1）先看现象\n如果 Redis 开始频繁写 swap，响应变慢甚⾄卡死，基本是物理内存耗尽。如果是开始⼤量返回 OOM command not\nallowed ，那就是触达了 maxmemory 限制，内存淘汰策略开始⼲活了。\n2）查当前⽤了多少\n上机器跑 info memory ，重点关注 used_memory_rss 和 used_memory 。前者是系统实际占⽤，后者是\nRedis 内部统计。差太多可能有内存碎⽚，⽐如 mem_fragmentation_ratio > 1.5 就得注意了。\n3）谁占的内存？\n⽤ redis-cli --bigkeys 快速扫⼀遍，看看有没有超⼤ hash、zset 或 list。也可能某个 key 的过期时间没设，⼀\n直堆积，⽐如⽇志类数据往⾥塞。监控平台像 Prometheus + Grafana 搭配 Redis Exporter 能帮你盯住内存增⻓趋\n势。\n4）解决⽅案分三层\n紧急：调⼤ maxmemory （临时顶住），或者切到新实例做数据迁移。\n治本：开启 LFU/LRU 淘汰策略，⽐如 allkeys-lfu ，让冷数据⾃动滚蛋。\n⻓期：数据结构优化，⼤ key 拆分，加⼆级缓存（⽐如本地 Caffeine），或者把部分数据往 Codis 或 Tendis\n这类分布式⽅案挪。"
+    },
+    {
+      "id": "chapter-b43e8m-118",
+      "title": "两百万个⽣产者发送消息，仅⼀个消费者，如何⾼效设计锁？",
+      "body": "这种场景下，锁的设计压根不是重点，因为两百万⽣产者竞争同⼀把锁，系统早就崩了。关键在于避免让所有⽣产者\n直接抢资源，得靠⽆锁化设计和队列缓冲来扛住。\n1）⽣产者端必须做分⽚。把两百万⽣产者按某种规则（⽐如 hash 或轮询）分散到多个独⽴的队列⾥，每个队列⾃⼰\n处理⾃⼰的消息。像 Kafka 就是靠 Partition 分摊压⼒，RocketMQ ⽤ MessageQueue 做类似的事。\n2）队列内部⽤⽆锁结构。⽐如使⽤ Disruptor 框架⾥的环形缓冲区，或者 ConcurrentLinkedQueue 这种基\n于 CAS 的线程安全队列。这些结构能让多个⽣产者并发写⼊不阻塞，性能⽐ synchronized 或 ReentrantLock ⾼好⼏\n个数量级。\n3）消费者从所有队列⾥拉数据。可以单线程轮询多个队列，也可以⽤反应式模型统⼀消费。重点是消费速度要跟上，\n否则队列会堆积。如果实在跟不上，就得考虑扩容消费者，哪怕题⽬说“⼀个消费者”，也得评估是否真能搞不定。\n其实⼤多数⾼并发消息系统都不靠“锁”解决问题，⽽是把锁的影响降到最低。Disruptor 甚⾄能做到⽆锁发布，靠的\n是内存屏障 + 序号标记。所以这题的破局点不在锁怎么设计，⽽在如何让锁压根不需要出现。"
+    },
+    {
+      "id": "chapter-b43e8m-119",
+      "title": "如何在附近 100w 的商户中，快速找到离你最近的 5 家商户？",
+      "body": "要解决在 100 万商户中快速找出最近 5 家的问题，关键在于空间索引和距离计算优化。直接遍历全量数据算距离肯定\n搞不定，响应时间会直接崩。\n⼀般做法是先⽤ GeoHash 把⼆维经纬度编码成⼀维字符串，利⽤前缀匹配缩⼩搜索范围。⽐如你当前坐标⽣成的\nGeoHash 是 wx4g0 , 那么系统优先查前缀为 wx4g 的商户，这些⼤概率就在你附近。这步能过滤掉 90% 以上的⽆\n效数据。\n接着在筛选出的⼩范围内，⽤球⾯距离公式（⽐如 Haversine）精确计算实际距离，排序取 Top 5。这个计算可以放在\nRedis 或数据库⾥完成，Redis 的 GEOSEARCH 命令原⽣⽀持这类操作。\n// Redis ⽰例：查找指定坐标附近 10km 内最多 5 家商户\nList<String> nearby = jedis.geosearch(\"merchants\",\nnew GeoCoordinate(116.4, 39.9),\nnew GeoRadiusArgs().count(5).sortAscending());\n如果数据量更⼤或者需要更复杂的空间分析，可以⽤ PostGIS 或者 Elasticsearch，它们对地理空间查询的⽀持更完\n整。Elasticsearch 的 geo_distance 查询配合 size=5 就能直接返回结果。\n整个流程其实是“粗筛 + 精算”两步⾛，GeoHash 负责扛住第⼀波流量冲击，脏活累活交给空间数据库或搜索引擎兜\n底。"
+    },
+    {
+      "id": "chapter-b43e8m-120",
+      "title": "MySQL 中 如果我 select * from ⼀个有 1000 万⾏的表，内存会飙升么？",
+      "body": "这个问题得看你怎么执⾏这条 SQL。很多⼈以为 SELECT * FROM 表 会把 1000 万⾏数据全捞到内存⾥，其实不⼀\n定。\nMySQL 的查询结果默认是流式返回的。Server 端⼀边查存储引擎，⼀边往客户端发数据，不会⼀次性把所有结果塞进\n内存。所以服务端的内存压⼒其实是可控的，关键在于客户端怎么处理。"
+    },
+    {
+      "id": "chapter-b43e8m-121",
+      "title": "但问题出在客户端。⽐如你⽤的是 MySQL Workbench、Navicat 这类图形⼯具，默认会把整个结果集全拉到本地内存",
+      "body": "⾥渲染表格。1000 万⾏宽表可能直接把你的机器⼲趴，内存飙升的就是你本地这头。\n程序⾥也⼀样。Java ⽤ JDBC 的 Statement.executeQuery() ，默认⾏为是把结果全 fetch 回来存到 ResultSet\n⾥。除⾮你设置了 fetchSize(Integer.MIN_VALUE) （MySQL 驱动特殊⽀持），让它⽤游标模式流式读取。\n所以真正要关注的是：结果集是否缓冲。\n1）如果你只是想数⼀数，写成 SELECT COUNT(*) FROM huge_table ，这个当然没问题，聚合后就⼀⾏。\n2）如果是导数据、做迁移，建议加主键范围分⻚，或者⽤ WHERE id > ? LIMIT 10000 ⼀批批拿。\n3）别在⽣产连上直接敲 SELECT * FROM 超⼤表 ，尤其是图形化⼯具，压根不经过脑⼦。\n代码⽰例：\nstmt.setFetchSize(Integer.MIN_VALUE); // MySQL 游标式读取\nResultSet rs = stmt.executeQuery(\"SELECT * FROM big_table\");\nwhile (rs.next()) {\n// 流式处理，内存不爆炸\n}"
+    },
+    {
+      "id": "chapter-b43e8m-122",
+      "title": "让你设计⼀个 API ⽹关，需要考虑哪些核⼼功能？如何实现动态路由和限流？",
+      "body": "API ⽹关本质是所有请求的统⼀⼊⼝，得先把核⼼职责理清楚。路由、鉴权、限流、监控这些是基本盘，动态配置能⼒\n则是灵活性的关键。\n1） 动态路由的核⼼在于把路由规则从代码⾥剥离出来。⼀般做法是⽤ Nacos 或 ZooKeeper 存储路由表，⽐如路径\n/user/** 转发到 user-service 的 8080 端⼝。⽹关启动时拉取配置，监听变更事件实时更新内存中的路由\n表。Spring Cloud Gateway 的 RouteDefinitionWriter 就是⼲这个的，配合 Redis 或数据库也能做持久化。\n2） 限流要防突发流量打垮后端。常⻅的是 令牌桶算法，Guava 的 RateLimiter 是单机版，⽣产环境通常⽤ Redis\n+ Lua 实现分布式限流。⽐如按⽤户 ID 或 IP 做 key，每秒放 100 个令牌，超了就返回 429。Sentinel 和 Hystrix 也内\n置了限流策略，集成起来省事。\n3） 路由和限流规则最好能热更新。⽐如通过 OpenAPI 提供管理接⼝，改完配置推送到配置中⼼，⽹关监听到变化后\nreload。整个过程不需要重启服务。\n压根不经过业务服务的逻辑，都应该在⽹关层兜住。像认证可以放 JWT 校验，⽇志打点记录响应时间，这些脏活累活\n让⽹关扛住，后端才能轻装上阵。"
+    },
+    {
+      "id": "chapter-b43e8m-123",
+      "title": "微服务架构中，如何设计⼀个配置中⼼？配置变更后如何实时通知各个服务？",
+      "body": "配置中⼼本质是解决分布式环境下配置统⼀管理的问题。你得先想清楚，服务启动要拉配置，运⾏中配置变了还得实\n时感知，这两件事⼀个都不能少。\n1） 配置存储⼀般⽤ ZooKeeper、etcd 或 Nacos 这类⽀持监听的中间件。⽐如 Nacos ⽤ MySQL 做持久化，内存⾥\n维护⼀份最新配置，读写分离扛住⾼并发。\n2） 服务启动时从配置中⼼拉取全量配置，这步通常是 HTTP 请求，简单直接。关键在运⾏时更新⸺不能轮询，延迟\n⼤还费资源。主流做法是⻓轮询（long polling），客户端挂住请求⼏⼗秒，服务端有变更⽴刻回，没变更等快超时再\n返回空。像 Nacos 客户端每 30 秒发⼀次⻓轮询，服务端 hold 住，⼀旦某个配置被改，⽴⻢推给所有挂着的客户端。\n// 伪代码⽰意：⻓轮询监听\nconfigService.addListener(\"app.yml\", config -> {\nSystem.out.println(\"新配置来了：\" + config);\nreloadConfig(config);\n});\n3） 客户端收到变更后，要能⾃动刷新 Bean 或配置项。Spring Cloud Config 配合 @RefreshScope 注解就能做到，\n改配置不重启服务。\n4） 最后要考虑灰度发布。别⼀改配置⼏百个实例全炸了。可以按 namespace 或标签做分组推送，先打 10% 实例验\n证，没问题再全量。\n整个链路其实是“集中存储 + ⻓轮询 + 本地缓存”。客户端本地也存⼀份，即使配置中⼼挂了也能降级使⽤。"
+    },
+    {
+      "id": "chapter-b43e8m-124",
+      "title": "电商系统中，⽤户下单后如何保证订单、库存、⽀付三个服务的数据⼀致性？请设计⼀个分布式事务",
+      "body": "⽅案\n订单创建、库存扣减、⽀付状态更新跨了三个服务，任何⼀个环节出问题都会导致数据不⼀致。⽐如⽤户付完款，结\n果库存没扣，那就亏了。这种场景不能靠本地事务搞定，得⽤分布式事务⽅案。\n1）⾸选 Seata 的 AT 模式，对业务侵⼊⼩。你只需要在下单⽅法上加个 @GlobalTransactional 注解，Seata 会\n⾃动记录订单、库存、⽀付表的 before/after image，⽣成回滚⽇志。如果⽀付调⽤失败，它能⾃动根据⽇志反向补\n偿，把订单和库存状态回退。\n2）如果要求最终⼀致性，可以⽤ 可靠消息 + 最终⼀致性。下单成功后发⼀条 MQ 消息给库存服务，库存消费成功再\n扣减，然后发下⼀条消息给⽀付服务。每个步骤都落库状态，配合定时对账任务兜底。RocketMQ 的事务消息正好⽀\n持 half message 和回调机制，能保证消息不丢。\n3）极端情况⽐如⽹络超时，不确定⽀付是否成功，这时候不能直接回滚，得⾛ TCC 模式：Try 阶段预占库存和⽀付额\n度，Confirm 真正扣减，Cancel 释放资源。虽然要写三个⽅法，但控制⼒更强，适合⾼并发资⾦场景。\nTCC 性能最好但开发成本⾼，AT 模式适合快速落地，消息⽅案适合异步场景。选哪个，得看你们系统的容忍度和复杂\n度。"
+    },
+    {
+      "id": "chapter-b43e8m-125",
+      "title": "如何设计⼀个灰度发布系统？如何控制流量逐步切换到新版本？",
+      "body": "灰度发布系统的核⼼⽬标是控制新版本的暴露范围，⽤最⼩⻛险验证功能正确性。关键在于流量路由和动态策略管\n理。\n1） 流量打标\n请求进来时，根据 IP、⽤户 ID、设备指纹等提取特征，⽣成⼀个稳定的标签。⽐如按⽤户 ID 取模决定是否进⼊灰度\n池。这个标签决定了它后续⾛哪个服务实例。\n2） 路由规则下发\n⽤配置中⼼（⽐如 Nacos 或 Apollo）维护灰度规则。规则可以是“5% 的⽤户流量切到 v2”，也可以是“特定⽤户组\n全量切”。⽹关或客户端侧的负载均衡组件监听配置变化，实时更新路由逻辑。\n3） ⽹关/SDK 执⾏分流\n在 API ⽹关层做统⼀拦截最常⻅。⽐如基于 Spring Cloud Gateway 写个 GlobalFilter，解析请求标签，结合当前灰度\n⽐例，决定转发到 service-v1 还是 service-v2 。如果⽤了 Service Mesh，也可以通过 Istio 的 VirtualService\n做权重分发。\n4） 渐进式放量"
+    },
+    {
+      "id": "chapter-b43e8m-126",
+      "title": "从 1% 开始，观察监控指标（错误率、延迟、业务埋点）。没问题就⼿动或⾃动提升到 5% → 20% → 100%。整个过程",
+      "body": "要配合 CI/CD 流⽔线，⽀持⼀键回滚。\n// ⽰例：简单按⽤户ID取模分流\nString uid = request.getHeader(\"X-User-ID\");\nint hash = Math.abs(uid.hashCode()) % 100;\nString version = hash < grayRatio ? \"v2\" : \"v1\";\n整个链路必须保证上下游版本兼容，避免 v2 调 v1 时协议不⼀致。⽇志和链路追踪也要带上版本标记，⽅便排查。"
+    }
+  ]
+}

@@ -1,21 +1,21 @@
 {
-  "generatedAt": "2026-06-21T17:37:21.004Z",
-  "sourceDir": "data/chapters",
-  "totalCards": 264,
+  "generatedAt": "2026-06-21T18:00:11.393Z",
+  "sourceDir": "pdfs",
+  "totalCards": 427,
   "chapters": [
     {
       "id": "os",
       "title": "操作系统",
       "source": "操作系统面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
-      "count": 21,
+      "count": 22,
       "bodyLength": {
-        "min": 402,
-        "max": 959,
-        "average": 535
+        "min": 412,
+        "max": 1002,
+        "average": 531
       },
       "titleLength": {
-        "min": 9,
-        "max": 28
+        "min": 7,
+        "max": 31
       },
       "issues": {
         "emptyAnswers": [],
@@ -24,29 +24,82 @@
       },
       "longestCards": [
         {
-          "id": "操作系统-10",
-          "title": "操作系统在进行线程切换时需要进行哪些动作？",
-          "bodyLength": 959
+          "id": "os-11",
+          "title": "操作系统在进⾏线程切换时需要进⾏哪些动作？",
+          "bodyLength": 1002
         },
         {
-          "id": "操作系统-4",
-          "title": "操作系统中的进程有哪几种状态？",
-          "bodyLength": 900
-        },
-        {
-          "id": "操作系统-5",
-          "title": "说下你常用的Linux命令？",
-          "bodyLength": 556
-        },
-        {
-          "id": "操作系统-20",
-          "title": "为什么网络I/O会被阻塞？",
-          "bodyLength": 554
-        },
-        {
-          "id": "操作系统-19",
+          "id": "os-20",
           "title": "I/O模型有哪些？",
-          "bodyLength": 552
+          "bodyLength": 592
+        },
+        {
+          "id": "os-22",
+          "title": "到底什么是 Reactor？",
+          "bodyLength": 581
+        },
+        {
+          "id": "os-21",
+          "title": "为什么⽹络 I/O 会被阻塞？",
+          "bodyLength": 580
+        },
+        {
+          "id": "os-19",
+          "title": "同步和异步的区别？",
+          "bodyLength": 563
+        }
+      ]
+    },
+    {
+      "id": "chapter-b43e8m",
+      "title": "后端场景",
+      "source": "后端场景面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
+      "count": 126,
+      "bodyLength": {
+        "min": 42,
+        "max": 3067,
+        "average": 644
+      },
+      "titleLength": {
+        "min": 9,
+        "max": 73
+      },
+      "issues": {
+        "emptyAnswers": [],
+        "veryLongAnswers": [
+          {
+            "id": "chapter-b43e8m-64",
+            "title": "Agent 死循环问题有遇到过吗？如何解决？",
+            "bodyLength": 3067
+          }
+        ],
+        "suspiciousTitles": []
+      },
+      "longestCards": [
+        {
+          "id": "chapter-b43e8m-64",
+          "title": "Agent 死循环问题有遇到过吗？如何解决？",
+          "bodyLength": 3067
+        },
+        {
+          "id": "chapter-b43e8m-18",
+          "title": "每次进⼊订单列表⻚⾯都会触发全量同步？",
+          "bodyLength": 1586
+        },
+        {
+          "id": "chapter-b43e8m-73",
+          "title": "公司⽬前有⼀些海外业务，从国内将数据发送到海外延迟⽐较⼤，如何处理这个问题？",
+          "bodyLength": 1576
+        },
+        {
+          "id": "chapter-b43e8m-17",
+          "title": "从⽹关再到各个后端服务，如何设置 RPC 的超时时间，要考虑哪些问题？",
+          "bodyLength": 1489
+        },
+        {
+          "id": "chapter-b43e8m-117",
+          "title": "怎么分析 JVM 当前的内存占⽤情况？OOM 后怎么分析？",
+          "bodyLength": 1322
         }
       ]
     },
@@ -54,15 +107,15 @@
       "id": "network",
       "title": "计算机网络",
       "source": "计算机网络面试题速记通关版 _ 面试刷题 mianshiya.com (1).pdf",
-      "count": 35,
+      "count": 37,
       "bodyLength": {
-        "min": 402,
-        "max": 1119,
-        "average": 566
+        "min": 166,
+        "max": 1200,
+        "average": 568
       },
       "titleLength": {
-        "min": 11,
-        "max": 29
+        "min": 12,
+        "max": 49
       },
       "issues": {
         "emptyAnswers": [],
@@ -71,29 +124,29 @@
       },
       "longestCards": [
         {
-          "id": "计算机网络-17",
-          "title": "到底什么是TCP连接？",
-          "bodyLength": 1119
+          "id": "network-17",
+          "title": "到底什么是 TCP 连接？",
+          "bodyLength": 1200
         },
         {
-          "id": "计算机网络-20",
-          "title": "一台服务器，最多能建立多少TCP连接？",
-          "bodyLength": 992
+          "id": "network-20",
+          "title": "⼀台服务器，最多能建⽴多少 TCP 连接？",
+          "bodyLength": 1043
         },
         {
-          "id": "计算机网络-25",
-          "title": "TCP有超时重传为什么还需要快速重传机制？",
-          "bodyLength": 896
+          "id": "network-15",
+          "title": "TCP 和 UDP 有什么区别？",
+          "bodyLength": 820
         },
         {
-          "id": "计算机网络-15",
-          "title": "TCP和UDP有什么区别？",
-          "bodyLength": 779
+          "id": "network-2",
+          "title": "常⻅的登录鉴权⽅式有哪些？各⾃的优缺点是？",
+          "bodyLength": 693
         },
         {
-          "id": "计算机网络-2",
-          "title": "常见的登录鉴权方式有哪些？各自的优缺点是？",
-          "bodyLength": 653
+          "id": "network-11",
+          "title": "HTTP 请求包含哪些内容，请求头和请求体有哪些类型？",
+          "bodyLength": 664
         }
       ]
     },
@@ -101,15 +154,15 @@
       "id": "cpp",
       "title": "C++",
       "source": "C++ 面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
-      "count": 112,
+      "count": 119,
       "bodyLength": {
-        "min": 381,
-        "max": 771,
-        "average": 572
+        "min": 15,
+        "max": 811,
+        "average": 562
       },
       "titleLength": {
-        "min": 9,
-        "max": 52
+        "min": 6,
+        "max": 70
       },
       "issues": {
         "emptyAnswers": [],
@@ -118,87 +171,76 @@
       },
       "longestCards": [
         {
-          "id": "C++-98",
-          "title": "请介绍C++中future、promise、packaged_task、async的区别？",
-          "bodyLength": 771
+          "id": "cpp-105",
+          "title": "请介绍 C++ 中 future、promise、packaged_task、async 的区别？",
+          "bodyLength": 811
         },
         {
-          "id": "C++-108",
-          "title": "C++中如何实现一个单例模式？",
-          "bodyLength": 760
+          "id": "cpp-115",
+          "title": "C++ 中如何实现⼀个单例模式？",
+          "bodyLength": 787
         },
         {
-          "id": "C++-65",
-          "title": "C++中如何设计一个线程安全的类？",
-          "bodyLength": 744
+          "id": "cpp-71",
+          "title": "C++ 中如何设计⼀个线程安全的类？",
+          "bodyLength": 768
         },
         {
-          "id": "C++-100",
-          "title": "如何理解C++中的atomic？",
-          "bodyLength": 712
+          "id": "cpp-29",
+          "title": "C++11 中有哪些常⽤的新特性？",
+          "bodyLength": 749
         },
         {
-          "id": "C++-48",
-          "title": "什么是C++中的RAII？它的使用场景？",
-          "bodyLength": 704
+          "id": "cpp-107",
+          "title": "如何理解 C++ 中的 atomic？",
+          "bodyLength": 746
         }
       ]
     },
     {
       "id": "linux",
-      "title": "Linux",
+      "title": "Linux 系统",
       "source": "Linux 系统面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
-      "count": 20,
+      "count": 33,
       "bodyLength": {
-        "min": 439,
-        "max": 7159,
-        "average": 1291
+        "min": 408,
+        "max": 2118,
+        "average": 813
       },
       "titleLength": {
-        "min": 13,
-        "max": 35
+        "min": 14,
+        "max": 70
       },
       "issues": {
         "emptyAnswers": [],
-        "veryLongAnswers": [
-          {
-            "id": "Linux-16",
-            "title": "在Linux系统中，如何查找某个目录下包含特定字符串的所有文件？",
-            "bodyLength": 2509
-          },
-          {
-            "id": "Linux-20",
-            "title": "如何使用Linux系统中的top命令进行性能监控？",
-            "bodyLength": 7159
-          }
-        ],
+        "veryLongAnswers": [],
         "suspiciousTitles": []
       },
       "longestCards": [
         {
-          "id": "Linux-20",
-          "title": "如何使用Linux系统中的top命令进行性能监控？",
-          "bodyLength": 7159
+          "id": "linux-29",
+          "title": "解释如何在 Linux 和 Windows 操作系统上设置环境变量。",
+          "bodyLength": 2118
         },
         {
-          "id": "Linux-16",
-          "title": "在Linux系统中，如何查找某个目录下包含特定字符串的所有文件？",
-          "bodyLength": 2509
+          "id": "linux-23",
+          "title": "Linux 中的硬链接和软连接是什么，⼆者有什么区别？",
+          "bodyLength": 1800
         },
         {
-          "id": "Linux-12",
-          "title": "在Linux系统中，如何配置静态IP地址？",
-          "bodyLength": 2011
+          "id": "linux-22",
+          "title": "解释 Linux 系统中软链接和硬链接的区别，并给出创建软链接的命令。",
+          "bodyLength": 1670
         },
         {
-          "id": "Linux-17",
-          "title": "Linux中的硬链接和软连接是什么，二者有什么区别？",
-          "bodyLength": 1719
+          "id": "linux-1",
+          "title": "CC 攻击是什么？什么叫 DDOS 攻击？什么是⽹站数据库注⼊？",
+          "bodyLength": 1527
         },
         {
-          "id": "Linux-1",
-          "title": "CC攻击是什么？什么叫DDOS攻击？什么是网站数据库注入？",
-          "bodyLength": 1437
+          "id": "linux-24",
+          "title": "在 Linux 系统中，如何检查并修复⽂件系统错误？",
+          "bodyLength": 1194
         }
       ]
     },
@@ -206,15 +248,15 @@
       "id": "mysql",
       "title": "MySQL",
       "source": "MySQL 面试题速记通关版 _ 面试刷题 mianshiya.com.pdf",
-      "count": 76,
+      "count": 90,
       "bodyLength": {
-        "min": 401,
-        "max": 1556,
-        "average": 568
+        "min": 48,
+        "max": 1184,
+        "average": 498
       },
       "titleLength": {
-        "min": 10,
-        "max": 64
+        "min": 9,
+        "max": 69
       },
       "issues": {
         "emptyAnswers": [],
@@ -223,36 +265,36 @@
       },
       "longestCards": [
         {
-          "id": "MySQL-67",
-          "title": "MySQL的ChangeBuffer是什么？它有什么作用？",
-          "bodyLength": 1556
+          "id": "mysql-74",
+          "title": "MySQL 中如何解决深度分⻚的问题？",
+          "bodyLength": 1184
         },
         {
-          "id": "MySQL-13",
-          "title": "MySQL中INNERJOIN、LEFTJOIN和RIGHTJOIN的区别是什么？",
-          "bodyLength": 1271
+          "id": "mysql-76",
+          "title": "这时候 Change Buffer 就能派上⽤场。它先把对⾮唯⼀⼆级索引的修改记录下来，不急着刷回磁盘。等下次这个索引",
+          "bodyLength": 774
         },
         {
-          "id": "MySQL-66",
-          "title": "MySQL中如何解决深度分页的问题？",
-          "bodyLength": 1119
+          "id": "mysql-15",
+          "title": "MySQL 中 DATETIME 和 TIMESTAMP 类型的区别是什么？",
+          "bodyLength": 763
         },
         {
-          "id": "MySQL-74",
-          "title": "MySQL是如何实现事务的？",
-          "bodyLength": 918
+          "id": "mysql-28",
+          "title": "MySQL 中 TEXT 类型最⼤可以存储多⻓的⽂本？",
+          "bodyLength": 702
         },
         {
-          "id": "MySQL-14",
-          "title": "MySQL中DATETIME和TIMESTAMP类型的区别是什么？",
-          "bodyLength": 715
+          "id": "mysql-6",
+          "title": "MySQL 中的数据排序是怎么实现的？",
+          "bodyLength": 698
         }
       ]
     }
   ],
   "summary": {
     "emptyAnswers": 0,
-    "veryLongAnswers": 2,
+    "veryLongAnswers": 1,
     "suspiciousTitles": 0
   }
 }

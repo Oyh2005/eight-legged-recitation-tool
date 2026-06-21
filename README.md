@@ -97,6 +97,7 @@ npm run extract
 - 生成/更新 `data/manifest.json`
 - 生成/更新 `data/chapters/*.json`
 - 生成/更新 `data/extract-report.json`
+- 如果抽取中途失败，会保留上一次成功生成的题库
 
 刷新网页后，新章节会自动出现在章节下拉框里，不需要修改 `index.html`。
 
@@ -279,6 +280,8 @@ npm run extract
 9. 每个章节写入一个 JSON 文件。
 10. 更新 `data/manifest.json`，让网页知道有哪些章节。
 11. 生成 `data/extract-report.json`，方便检查抽取质量。
+
+抽取过程使用临时目录生成新题库，只有所有 PDF 都抽取成功后，才会替换正式的 `data/chapters/`、`data/manifest.json` 和 `data/extract-report.json`。如果中途报错，比如依赖缺失、PDF 损坏或脚本异常，上一次成功生成的题库会保留下来。
 
 ### 章节名和文件名
 
